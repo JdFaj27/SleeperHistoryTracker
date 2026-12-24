@@ -31,17 +31,27 @@ A private league newspaper. It runs only when someone presses **Actions > Newsro
 | Choice | What it does |
 |---|---|
 | `check` | Proves the archive is intact and handles commissioner requests |
-| `draft` | Writes an encrypted draft that isn't on the site. Read it with `newsdesk/reader.html` |
-| `approve` | Publishes that draft, word for word, if every fact in it still holds |
-| `publish` | One daily run: publishes an edition or skips the day. Refused until a first edition has been approved |
+| `draft` | Writes an encrypted draft that isn't on the site, or skips the day |
+| `approve` | Publishes that exact draft. Needs its approval code |
 | `relock` | Moves the archive to a new passcode |
 | `rebuild-backup` | Recreates a missing backup from the verified originals |
+
+**Every edition needs approval.** No choice publishes on its own.
+
+1. Run `draft`.
+2. Download the repository ZIP (**Code > Download ZIP**), unzip it, open `newsdesk/reader.html` in Chrome or Edge, and choose the `newsroom` folder.
+3. Read the whole draft and copy its approval code.
+4. Run `approve` and paste the code.
+
+The code is a fingerprint of the entire draft. If anything in the draft changes, or a new draft replaces it, the old code stops working. Running `draft` again keeps the same draft and code only when the news and every fact are the same. A draft lasts three days. The code can't tell who pressed the button, so keep write access to the repository limited.
 
 **Sources.** Sleeper, read twice per run with read-only requests, and the league database this site already holds. No AI, outside news, projections service or paid service is used. Sentences are fixed templates in `newsdesk/stories.mjs`.
 
 **Before a story runs,** every name and number in it is looked up again by separate code (`newsdesk/facts.mjs`). A story is held if anything can't be confirmed, if the two sides of a trade don't match, if rosters disagree, if a pick's ownership can't be explained, or if the scores failed the import's own checks. Stories held for a week are listed on the Newsroom desk page.
 
-**When it publishes.** News runs on any day. Recaps appear once a week's scores are saved, and previews from Thursday. Quiet offseason days may get an outlook: at most two in seven days, never on consecutive days, and never the same one twice. Otherwise the day is skipped and no file changes.
+**Weeks are always stated.** Standings, records and season statistics say which week they run through. If a finished week hasn't been imported, they are left out. A trade still runs without them, and previews wait.
+
+**When there is a draft.** News on any day. Recaps appear once a week's scores are saved, including weeks whose import was late, each with the standings as they stood that week. Previews appear from Thursday. Quiet offseason days may get an outlook: at most two in seven days, never on consecutive days, and never the same one twice. Otherwise the day is skipped and no file changes.
 
 **The projection** pulls each team's regular-season average toward the league average by four weeks, then compares the two using the league's usual weekly spread. It ignores injuries, byes and lineup choices. Confidence is Low below eight weeks and never above Medium.
 
@@ -59,6 +69,8 @@ Linear, three rounds, the same order in each. Slots 1 to 4 are the non-playoff t
 
 Three or more tied teams are ordered only where every reading of the head-to-head results agrees. Anything else, and any difference from Sleeper's own standings, waits for the commissioner on the Newsroom desk page.
 
+The desk page shows nothing about the order until the season is complete.
+
 ### If the Newsroom stops
 
 - **Red run:** open it and read the last line. Nothing was published. Run `check` again after a few minutes.
@@ -66,7 +78,7 @@ Three or more tied teams are ordered only where every reading of the head-to-hea
 - **"The archive and its backup disagree":** don't run anything else. Compare both with an offline copy.
 - **Schedules switched off by GitHub:** GitHub does this in public repositories after 60 days without activity, and doesn't say what counts as activity. Don't rely on automatic commits to prevent it. Open Actions, select each workflow, choose **Enable workflow**, then **Run workflow**. This applies to **Update league** too.
 
-**If daily runs are ever approved,** add this under `on:` in `.github/workflows/newsroom.yml`, and make the edit yourself so failure emails reach you. The time is after the weekly import all year. Also change `inputs.mode` to `inputs.mode || 'publish'` in both places.
+**If daily checks are ever approved,** they could prepare drafts only. Add this under `on:` in `.github/workflows/newsroom.yml`, change `inputs.mode` to `inputs.mode || 'draft'` in both places, and make the edit yourself so failure emails reach you. 11:15 AM Eastern is normally after the weekly import all year, though GitHub can delay either one.
 
 ```yaml
   schedule:

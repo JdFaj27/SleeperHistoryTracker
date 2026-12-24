@@ -1,8 +1,10 @@
 // The two gates before anything is published: validation, then the publication rules.
-import { textOf } from './stories.mjs';
+import { coverage, textOf } from './stories.mjs';
 import { ownership, pickYears, replay, sameOwners } from '../site/js/draft-order.js';
 
-const HOLD = { facts: 'A name or number could not be confirmed.', text: 'The wording did not match an approved template.', shape: 'The story was incomplete.', trade: 'The two sides of a transaction did not match.', rosters: 'Current rosters do not agree with the transaction.', picks: 'Draft pick ownership could not be fully explained.', database: 'The saved scores have not passed every check.', players: 'A player could not be identified.' };
+// Facts that describe a season so far, and so must say which week they run through.
+const DATED = /^(rec|pf|place|avg|ppts|h2h|games|exp|win|mbest|mworst|eff|luck|legacy|high)\//;
+const HOLD = { dated: 'A standing or statistic did not say which week it covers, or a finished week is missing.', facts: 'A name or number could not be confirmed.', text: 'The wording did not match an approved template.', shape: 'The story was incomplete.', trade: 'The two sides of a transaction did not match.', rosters: 'Current rosters do not agree with the transaction.', picks: 'Draft pick ownership could not be fully explained.', database: 'The saved scores have not passed every check.', players: 'A player could not be identified.' };
 export const holdReason = (k) => HOLD[k] ?? HOLD.shape;
 export const partsOf = (a) => [a.headline, ...a.body.flatMap((b) => (b.rows ? b.rows.flat() : [b.x]))];
 
@@ -40,6 +42,11 @@ export function validate(a, { lookup, source, live, db, picksOk }) {
     }
     // Each added player is on that roster now, unless a later completed move explains it.
     if (l === live.leagues.at(-1)) for (const [p, to] of adds) if (!l.rosters.find((r) => r.roster_id === to).players.includes(p) && !l.tx.some((q) => q.status === 'complete' && q !== t && (q.status_updated ?? q.created) >= (t.status_updated ?? t.created) && q.drops?.[p] === to)) return no('rosters');
+  }
+  if (flat.some((x) => typeof x !== 'string' && DATED.test(x.p))) {
+    const c = a.asOf && coverage(db, live, a.asOf.season), said = partsOf(a).some((x) => x.some((q, i) => typeof q === 'string' && /through Week $/.test(q) && [a.asOf?.week, c?.regular].some((w) => x[i + 1]?.p === `week/${a.asOf?.season}/${w}`)));
+    // A recap describes its own week. Everything else must be current.
+    if (!c || !said || (a.topic === 'recap' ? a.asOf.week > c.week : c.behind || a.asOf.week !== c.week)) return no('dated');
   }
   if (a.needsPicks && !picksOk) return no('picks');
   if (a.needsDb) { const s = db.seasons.find((q) => q.season === a.needsDb), d = (s?.audit ?? []).filter((q) => ['fail', 'missing'].includes(q.level) && !/^(Player points|NFL-wide)/.test(q.check)); if (!s || d.length || db.audit?.some((q) => q.level === 'fail')) return no('database'); }

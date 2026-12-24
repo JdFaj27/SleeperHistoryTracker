@@ -1,6 +1,6 @@
 # The League Newsroom. It runs ONLY when someone presses "Run workflow".
-# There is deliberately no schedule here. Turning on daily runs needs the commissioner's
-# separate approval; README.md explains the change.
+# There is deliberately no schedule here, and no way to publish without reading a draft:
+# "approve" needs the code shown when that exact draft is opened.
 name: Newsroom
 
 on:
@@ -10,15 +10,21 @@ on:
         description: "What to do"
         type: choice
         default: check
-        options: [check, draft, approve, publish, relock, rebuild-backup]
+        options: [check, draft, approve, relock, rebuild-backup]
+      code:
+        description: "Approval code (only for approve)"
+        type: string
+        required: false
 
 permissions:
   contents: read
 
-# Shares the weekly import's queue, so the two can never run at the same time.
+# Shares the weekly import's queue, so the two can never run at the same time. Up to 100
+# runs may wait instead of a new one replacing the one already waiting.
 concurrency:
   group: league
   cancel-in-progress: false
+  queue: max
 
 jobs:
   newsroom:
@@ -46,6 +52,7 @@ jobs:
           LEAGUE_ID: ${{ secrets.LEAGUE_ID }}
           LEAGUE_PASSCODE: ${{ secrets.LEAGUE_PASSCODE }}
           LEAGUE_PASSCODE_OLD: ${{ secrets.LEAGUE_PASSCODE_OLD }}
+          APPROVAL_CODE: ${{ inputs.code }}
         run: node newsdesk/run.mjs
       - name: Check everything again before saving
         run: node test/check-private.mjs
