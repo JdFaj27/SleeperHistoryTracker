@@ -107,7 +107,7 @@ To rebuild everything from a saved ZIP, see [RESTORE.md](RESTORE.md).
 - **Players are tracked by Sleeper ID**, so two players with the same name are never mixed up.
 - **A fantasy season** means at least one completed week on a roster in this league. It is not NFL experience.
 - **Fantasy points** are points scored while starting. Bench points are shown separately, and consolation games aren't counted.
-- **Rings** go to everyone on the champion's roster at the end of the final: starters, bench, injured reserve and taxi squad.
+- **Rings** go to everyone on the champion's roster at the end of the final: starters, bench, injured reserve and taxi squad. Points don't matter. Every page that shows a player's rings, including Greatest players, reads the same records.
 
 ### Provisional, on hold and confirmed
 

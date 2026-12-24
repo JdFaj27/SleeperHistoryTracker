@@ -12,7 +12,7 @@ const WEEK = { complete: 'Complete', partial: 'Incomplete', missing: 'Missing', 
 export function careerStore(app) {
   let of = null, book = null, archive, busy = false; const S = { problem: '' };
   S.get = (redraw) => {
-    if (archive === undefined) { if (!busy) { busy = true; app.archive().then((a) => { archive = a; }, () => { archive = null; S.problem = 'The saved Sleeper originals couldn’t be opened, so these numbers come from the smaller league file. Players without points are missing.'; }).then(() => { busy = false; if (/^#\/(careers?|rings)(\/|$)/.test(location.hash)) redraw(); }); } return null; }
+    if (archive === undefined) { if (!busy) { busy = true; app.archive().then((a) => { archive = a; }, () => { archive = null; S.problem = 'The saved Sleeper originals couldn’t be opened, so these numbers come from the smaller league file. Players without points are missing.'; }).then(() => { busy = false; if (/^#\/(careers?|rings|players?)(\/|$)/.test(location.hash)) redraw(); }); } return null; }
     if (of !== app.L) { of = app.L; book = careerBook(app.L, archive); } return book;
   };
   return S;
@@ -28,6 +28,23 @@ const n0 = (v, whole) => `${v}${whole ? '' : '+'}`, pts = (v, unknown, whole) =>
 const who = (K, L, m) => (m && L.managers.has(m) ? K.plain(m) : 'an unknown team');
 const link = (c) => `<a href="${url('career', c.pid)}">${esc(c.name)}</a> <span class="sub">${esc(c.pos)}${c.twin ? `, ID ${esc(c.pid)}` : ''}</span>`;
 const day = (at) => (at ? new Date(at).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' }) : '');
+
+// The one ring table. Player careers and Greatest players both show it.
+const split = (l) => ['confirmed', 'provisional'].map((k) => [l.filter((r) => r.state === k).length, k]).filter(([n]) => n).map(([n, k]) => `${n} ${k}`).join(', ');
+const ringCols = (K, L) => [{ h: 'Rank', n: 1, f: (x) => x.rank }, { h: 'Player', f: (x) => link(x.c) }, { h: 'Rings', n: 1, f: (x) => `<b>${x.v}</b>` }, { h: 'Status', f: (x) => split(x.hits) }, { h: 'Won with', s: 1, f: (x) => x.hits.map((r) => `${who(K, L, r.m)} <span class="sub">${r.season}</span>`).join(', ') }];
+const ringEmpty = (B, { season, position, manager, name }) => {
+  const t = B.titles.filter((x) => !season || x.season === String(season)), held = t.filter((x) => x.state === 'held').map((x) => x.season); if (season && +season < B.from) return `Rings begin with the ${B.from} season.`;
+  if (t.some((x) => ['provisional', 'confirmed'].includes(x.state)) && (position || manager || name)) return 'No player matches. Try fewer filters.'; return held.length ? `Rings for ${held.join(', ')} are on hold because the records disagree. <a href="#/rings">See the checks</a>` : 'No championship has been decided yet.';
+};
+export const RING_NOTE = 'Everyone on the champion’s roster when the final ended: starters, bench, injured reserve and taxi squad, with or without points.';
+// The ring board on Greatest players, or a waiting message while the records are opened.
+export function ringBoard(L, S, F, limit, redraw) {
+  const B = S?.get(redraw), wait = none('Checking which records are available…'); if (!B) return { html: wait, total: 0 };
+  const K = kit(L), rows = B.board('rings', F), cols = ringCols(K, L); cols.splice(3, 0, { h: 'Started the final', n: 1, s: 1, f: (x) => x.hits.filter((r) => r.role === 'Starter').length });
+  return { html: `${warn(S, B)}${rows.length ? table(cols, rows.slice(0, limit), { caption: 'Championship rings' }) : none(ringEmpty(B, F))}`, total: rows.length };
+}
+// A player's ring count for his older page. null while the records are opened.
+export function ringCount(S, pid, redraw) { const B = S?.get(redraw); if (!B) return null; const l = B.career(pid)?.rings ?? []; return { n: l.length, provisional: l.some((r) => r.state === 'provisional') }; }
 
 function weeksTable(B) {
   return `<section><h2>What’s on record</h2><p class="note">Checked before any total is added up. History begins with the ${B.from} fantasy season.</p>${table([{ h: 'Fantasy season', f: (c) => `${c.season}${c.live ? ' <span class="sub">in progress</span>' : ''}` },
@@ -46,13 +63,12 @@ export function careersView(L, S, redraw) {
   const K = kit(L), all = [...B.careers.values()], pos = [...new Set(all.map((c) => c.pos))].filter(Boolean).sort(), w = B.whole, rw = B.rosterWhole;
   const body = () => {
     const X = B.BOARDS[F.board], rows = B.board(F.board, { name: F.name, position: F.position || null, manager: F.manager || null, defenses: !F.hideDef }), shown = F.all ? rows : rows.slice(0, 25), val = (x) => ({ points: () => pts(x.v, x.c.unknown, w), average: () => f2(x.v), rings: () => x.v, finals: () => x.v, starts: () => n0(x.v, w), seasons: () => n0(x.v, rw), teams: () => n0(x.v, rw) })[F.board]();
-    const cols = [{ h: 'Rank', n: 1, f: (x) => x.rank }, { h: 'Player', f: (x) => link(x.c) }, { h: X.short, n: 1, f: (x) => `<b>${val(x)}</b>` }];
-    if (F.board === 'rings') cols.push({ h: 'Status', f: (x) => [x.c.confirmed && `${x.c.confirmed} confirmed`, x.c.provisional && `${x.c.provisional} provisional`].filter(Boolean).join(', ') }, { h: 'Won with', s: 1, f: (x) => x.c.rings.map((r) => `${who(K, L, r.m)} <span class="sub">${r.season}</span>`).join(', ') });
-    if (F.board === 'finals') cols.push({ h: 'Won', n: 1, f: (x) => x.c.finals.filter((r) => r.won).length });
+    const cols = F.board === 'rings' ? ringCols(K, L) : [{ h: 'Rank', n: 1, f: (x) => x.rank }, { h: 'Player', f: (x) => link(x.c) }, { h: X.short, n: 1, f: (x) => `<b>${val(x)}</b>` }];
+    if (F.board === 'finals') cols.push({ h: 'Won', n: 1, f: (x) => x.hits.filter((r) => r.won).length });
     if (F.board !== 'starts') cols.push({ h: 'Starts', n: 1, s: 1, f: (x) => n0(x.c.starts, w) }); if (!['points', 'average'].includes(F.board)) cols.push({ h: 'Points', n: 1, s: 1, f: (x) => pts(x.c.pts, x.c.unknown, w) });
     if (!['rings'].includes(F.board)) cols.push({ h: 'Managers', s: 1, f: (x) => x.c.teams.map((m) => who(K, L, m)).join(', ') });
-    const empty = F.name || F.position || F.manager ? 'No player matches. Try fewer filters.' : ['rings', 'finals'].includes(F.board) ? 'No championship has been decided yet.' : F.board === 'average' ? `Nobody has ${CAREER_RULES.minStarts} starts with a known score yet.` : 'Nothing on record yet.';
-    return `<h2>${X.title}</h2>${rows.length ? table(cols, shown, { caption: X.title }) : none(empty)}${rows.length > shown.length ? `<p style="margin-top:14px"><button class="btn" id="cmore">Show all ${rows.length}</button></p>` : ''}`;
+    const empty = F.board === 'rings' ? ringEmpty(B, F) : F.name || F.position || F.manager ? 'No player matches. Try fewer filters.' : F.board === 'finals' ? 'No championship has been decided yet.' : F.board === 'average' ? `Nobody has ${CAREER_RULES.minStarts} starts with a known score yet.` : 'Nothing on record yet.';
+    return `<h2>${X.title}</h2>${['rings', 'finals'].includes(F.board) && F.manager ? `<p class="note">Only those with ${who(K, L, F.manager)}.</p>` : ''}${rows.length ? table(cols, shown, { caption: X.title }) : none(empty)}${rows.length > shown.length ? `<p style="margin-top:14px"><button class="btn" id="cmore">Show all ${rows.length}</button></p>` : ''}`;
   };
   const paint = () => { document.getElementById('cres').innerHTML = body(); hooks.splice(0).forEach((f) => f()); more(); }, more = () => document.getElementById('cmore')?.addEventListener('click', () => { F.all = true; paint(); });
   hooks.push(() => {

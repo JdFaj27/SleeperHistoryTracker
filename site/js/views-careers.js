@@ -2,6 +2,7 @@
 import { esc, f1, f2, p3, rec, url, kit, table, bars, lines, hooks } from './ui.js';
 import { LEGACY_RULES as R, LUCK_RULES, LEVELS } from './careers.js';
 import { pct, signed, fmtHalf } from './engine.js';
+import { RING_NOTE, ringBoard, ringCount } from './views-player-careers.js';
 
 const none = (t) => `<p class="note">${t}</p>`;
 const opts = (list, cur) => list.map(([v, t]) => `<option value="${esc(v)}"${String(v) === String(cur ?? '') ? ' selected' : ''}>${esc(t)}</option>`).join('');
@@ -68,16 +69,19 @@ export function finalsView(L) {
 }
 
 const F = { board: 'value', season: '', manager: '', position: '', name: '', type: 'all', all: false };
-export function playersView(L) {
+// Rings come from the player-career records, never from L.players, so they match the Rings page.
+const RINGS = { kind: 'Team success', title: 'Championship rings', note: RING_NOTE };
+export function playersView(L, store = null, redraw = () => {}) {
   const K = kit(L), POS = ['QB', 'RB', 'WR', 'TE', 'K', 'DEF', 'DL', 'LB', 'DB'], have = new Set(Object.values(L.db.players).map((p) => p.p));
   const results = () => {
-    const B = L.BOARDS[F.board], list = L.players({ board: F.board, season: F.season || null, manager: F.manager || null, position: F.position || null, name: F.name, type: F.type }), shown = F.all ? list : list.slice(0, 25), fmt = (v) => (F.board === 'titles' ? v : F.board === 'steady' ? `${f1(v)}%` : F.board === 'value' || F.board === 'burst' ? signed(v) : f2(v));
+    if (F.board === 'titles') { const r = ringBoard(L, store, F, F.all ? Infinity : 25, redraw); return `<h2>${RINGS.title}</h2><p class="note"><b>${RINGS.kind}.</b> ${RINGS.note} <a href="#/rings">See each roster and its status</a></p>${r.html}${r.total > 25 && !F.all ? `<p style="margin-top:14px"><button class="btn" id="more">Show all ${r.total}</button></p>` : ''}`; }
+    const B = L.BOARDS[F.board], list = L.players({ board: F.board, season: F.season || null, manager: F.manager || null, position: F.position || null, name: F.name, type: F.type }), shown = F.all ? list : list.slice(0, 25), fmt = (v) => (F.board === 'steady' ? `${f1(v)}%` : F.board === 'value' || F.board === 'burst' ? signed(v) : f2(v));
     const cols = [{ h: 'Rank', n: 1, f: (x) => x.i }, { h: 'Player', f: (x) => `<span class="nw"><a href="${url('player', x.pid)}">${esc(L.player(x.pid).n)}</a> <span class="sub">${esc(L.player(x.pid).p)}</span></span>` }, { h: B.unit[0].toUpperCase() + B.unit.slice(1), n: 1, f: (x) => `<b>${fmt(x.v)}</b>` }];
     if (['game', 'burst'].includes(F.board)) cols.push({ h: 'When', f: (x) => `<span class="nw">${x.season}, week ${x.wk}</span>` }); if (F.board === 'season') cols.push({ h: 'Season', f: (x) => x.season });
-    if (F.board === 'burst') cols.push({ h: 'Scored', n: 1, s: 1, f: (x) => f2(x.p) }); if (F.board === 'titles') cols.push({ h: 'Started the final', n: 1, f: (x) => x.started }); else if (F.board !== 'game') cols.push({ h: 'Starts', n: 1, f: (x) => x.n });
+    if (F.board === 'burst') cols.push({ h: 'Scored', n: 1, s: 1, f: (x) => f2(x.p) }); if (F.board !== 'game') cols.push({ h: 'Starts', n: 1, f: (x) => x.n });
     if (['value', 'season', 'steady'].includes(F.board)) cols.push({ h: 'Average', n: 1, s: 1, f: (x) => f2(x.avg) });
     cols.push({ h: F.board === 'game' || F.board === 'burst' ? 'Started by' : 'Managers', f: (x) => x.ms.map(K.plain).join(', ') });
-    return `<h2>${B.title}</h2><p class="note"><b>${B.kind}.</b> ${B.note}</p>${list.length ? table(cols, shown.map((x, i) => ({ ...x, i: i + 1 })), { caption: B.title }) : none(F.board === 'titles' && !L.champions.length ? 'No championship has been won yet.' : 'No player matches. Try fewer filters.')}${list.length > shown.length ? `<p style="margin-top:14px"><button class="btn" id="more">Show all ${list.length}</button></p>` : ''}`;
+    return `<h2>${B.title}</h2><p class="note"><b>${B.kind}.</b> ${B.note}</p>${list.length ? table(cols, shown.map((x, i) => ({ ...x, i: i + 1 })), { caption: B.title }) : none('No player matches. Try fewer filters.')}${list.length > shown.length ? `<p style="margin-top:14px"><button class="btn" id="more">Show all ${list.length}</button></p>` : ''}`;
   };
   const paint = () => { document.getElementById('res').innerHTML = results(); hooks.splice(0).forEach((f) => f()); more(); };
   const more = () => document.getElementById('more')?.addEventListener('click', () => { F.all = true; paint(); });
@@ -86,18 +90,18 @@ export function playersView(L) {
     document.querySelectorAll('.bd').forEach((b) => b.addEventListener('click', () => { F.board = b.dataset.b; F.all = false; document.querySelectorAll('.bd').forEach((o) => o.setAttribute('aria-pressed', o === b)); paint(); }));
   });
   return `<h1>Greatest players</h1><p class="lede">Every player who has been on a roster in this league, judged by what he did here. <a href="#/finals">See the Finals MVPs</a> or <a href="#/careers">full player careers and rings</a></p>
-  <div class="kinds" role="group" aria-label="Leaderboard">${[['Cumulative', 'Totals that build up'], ['Peak', 'One great week'], ['Reliability', 'Week-to-week steadiness'], ['Team success', 'Winning rosters']].map(([kind, what]) => `<div><p><b>${kind}</b><br><span class="sub">${what}</span></p><div class="sugs tabs">${Object.entries(L.BOARDS).filter(([, b]) => b.kind === kind).map(([k, b]) => `<button class="bd" data-b="${k}" aria-pressed="${k === F.board}">${b.title}</button>`).join('')}</div></div>`).join('')}</div>
+  <div class="kinds" role="group" aria-label="Leaderboard">${[['Cumulative', 'Totals that build up'], ['Peak', 'One great week'], ['Reliability', 'Week-to-week steadiness'], ['Team success', 'Winning rosters']].map(([kind, what]) => `<div><p><b>${kind}</b><br><span class="sub">${what}</span></p><div class="sugs tabs">${Object.entries(L.BOARDS).filter(([, b]) => b.kind === kind).map(([k, b]) => `<button class="bd" name="b-${k}" data-b="${k}" aria-pressed="${k === F.board}">${k === 'titles' ? RINGS.title : b.title}</button>`).join('')}</div></div>`).join('')}</div>
   <div class="filters"><label>Player<input type="text" class="pf" name="name" value="${esc(F.name)}" placeholder="Search by name" autocomplete="off"></label><label>Position<select class="pf" name="position">${opts([['', 'All positions'], ...POS.filter((p) => have.has(p)).map((p) => [p, p])], F.position)}</select></label><label>Season<select class="pf" name="season">${opts([['', 'All seasons'], ...[...L.seasons].reverse().map((s) => [s.season, s.season])], F.season)}</select></label><label>Manager<select class="pf" name="manager">${opts([['', 'Everyone'], ...L.ids.map((i) => [i, L.manager(i).name])], F.manager)}</select></label><label>Games<select class="pf" name="type">${opts([['all', 'Regular season and playoffs'], ['regular', 'Regular season'], ['playoff', 'Playoffs']], F.type)}</select></label></div>
   <section id="res" style="margin-top:20px" aria-live="polite">${results()}</section>
-  <p class="note" style="margin-top:20px">Only weeks on a roster in this league are known. Consolation games are left out. Positions are Sleeper’s current listing. Championship rosters ignore the Games filter.</p>`;
+  <p class="note" style="margin-top:20px">Only weeks on a roster in this league are known. Consolation games are left out. Positions are Sleeper’s current listing. Championship rings ignore the Games filter.</p>`;
 }
 
-export function playerView(L, id) {
+export function playerView(L, id, store = null, redraw = () => {}) {
   const K = kit(L), g = L.playerGames(id), p = L.player(id); if (!g.length) return `<h1>Player not found</h1><p><a href="#/players">See all players</a></p>`;
-  const st = g.filter((x) => x.start && (x.type === 'regular' || x.type === 'playoff')), tot = st.reduce((a, x) => a + x.p, 0), best = [...st].sort((a, b) => b.p - a.p)[0], titles = L.players({ board: 'titles' }).find((x) => x.pid === id), mvps = L.finalsBoard.players.find((x) => x.pid === id), val = L.players({ board: 'value' }).find((x) => x.pid === id);
+  const st = g.filter((x) => x.start && (x.type === 'regular' || x.type === 'playoff')), tot = st.reduce((a, x) => a + x.p, 0), best = [...st].sort((a, b) => b.p - a.p)[0], rings = ringCount(store, id, redraw), mvps = L.finalsBoard.players.find((x) => x.pid === id), val = L.players({ board: 'value' }).find((x) => x.pid === id);
   const by = [...new Set(g.map((x) => `${x.season}|${x.m}`))].map((k) => { const l = g.filter((x) => `${x.season}|${x.m}` === k), s = l.filter((x) => x.start), t = s.reduce((a, x) => a + x.p, 0); return { season: l[0].season, m: l[0].m, on: l.length, n: s.length, t, avg: s.length ? t / s.length : null, bench: l.filter((x) => !x.start).reduce((a, x) => a + x.p, 0) }; }), d = (k, v) => `<div><dt>${k}</dt><dd>${v}</dd></div>`;
   return `<h1>${esc(p.n)}</h1><p class="lede">${esc(p.p)}. On ${new Set(g.map((x) => x.m)).size === 1 ? `${K.plain(g[0].m)}’s roster` : `${new Set(g.map((x) => x.m)).size} different rosters`} in this league.</p>
-  <dl class="stats">${d('Starts', st.length)}${d('Points started', f2(tot))}${d('Average start', st.length ? f2(tot / st.length) : 'None')}${d('Best start', best ? f2(best.p) : 'None')}${d('Above replacement', val ? signed(val.v) : '0')}${d('Championship rosters', titles?.v ?? 0)}${d('Finals MVPs', mvps?.n ?? 0)}</dl>
+  <dl class="stats">${d('Starts', st.length)}${d('Points started', f2(tot))}${d('Average start', st.length ? f2(tot / st.length) : 'None')}${d('Best start', best ? f2(best.p) : 'None')}${d('Above replacement', val ? signed(val.v) : '0')}${d(`Championship rings${rings?.provisional ? ' (provisional)' : ''}`, rings ? `<a href="${url('career', id)}">${rings.n}</a>` : '<span class="sub">Checking…</span>')}${d('Finals MVPs', mvps?.n ?? 0)}</dl>
   <section><h2>Week by week</h2><p class="note">Every week on a roster in this league, started or not.</p>${lines([{ name: 'Points', pts: g.map((x) => x.p), on: true, color: '#338ced' }], g.map((x) => `${x.season} week ${x.wk}, ${x.start ? 'started' : 'on the bench'}`), { height: 230, fmt: (v) => v.toFixed(1), ticks: g.map((x, i) => ({ i, t: L.record.seasons > 1 ? x.season : `Week ${x.wk}` })).filter((t, i, z) => (L.record.seasons > 1 ? !i || z[i - 1].t !== t.t : i % 4 === 0)) })}</section>
   <section><h2>By team</h2>${table([{ h: 'Season', f: (x) => `<a href="${url('season', x.season)}">${x.season}</a>` }, { h: 'Manager', f: (x) => K.mgr(x.m) }, { h: 'Weeks on roster', n: 1, s: 1, f: (x) => x.on }, { h: 'Starts', n: 1, f: (x) => x.n }, { h: 'Points started', n: 1, f: (x) => f2(x.t) }, { h: 'Average start', n: 1, f: (x) => (x.avg == null ? '' : f2(x.avg)) }, { h: 'Points on bench', n: 1, s: 1, f: (x) => f2(x.bench) }], by.reverse(), { caption: 'By team' })}</section>`;
 }

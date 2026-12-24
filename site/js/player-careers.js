@@ -209,9 +209,13 @@ export function careerBook(L, archive = null, { from = FIRST_SEASON, looks = [] 
     rings: { title: 'Championship rings', short: 'Rings', v: (c) => c.rings.length, tie: (c) => c.confirmed * 1e4 + c.starts }, finals: { title: 'Championship appearances', short: 'Finals', v: (c) => c.finals.length, tie: (c) => c.rings.length * 1e4 + c.starts },
     starts: { title: 'Fantasy starts', short: 'Starts', v: (c) => c.starts, tie: (c) => c.pts ?? 0 }, points: { title: 'Fantasy points', short: 'Points', v: (c) => c.pts ?? 0, tie: (c) => c.avg ?? 0 }, average: { title: 'Points per start', short: 'Average', v: (c) => c.avg, tie: (c) => c.starts, ok: (c) => c.starts - c.unknown >= CAREER_RULES.minStarts },
     seasons: { title: 'Fantasy seasons', short: 'Seasons', v: (c) => c.seasons.length, tie: (c) => c.rostered }, teams: { title: 'Fantasy teams', short: 'Teams', v: (c) => c.teams.length, tie: (c) => c.rostered } };
-  function board(key, { position = null, manager = null, name = '', defenses = true } = {}) {
-    const B = BOARDS[key], q = name.toLowerCase().trim(), all = [...careers.values()].filter((c) => (B.ok ? B.ok(c) : B.v(c) > 0) && (defenses || !c.def) && (!position || c.pos === position) && (!manager || c.teams.includes(manager)));
-    const s = all.map((c) => ({ c, v: B.v(c) })).sort((a, b) => b.v - a.v || B.tie(b.c) - B.tie(a.c) || a.c.name.localeCompare(b.c.name) || a.c.pid.localeCompare(b.c.pid)); let r = 0; s.forEach((x, i) => { if (!i || x.v !== s[i - 1].v) r = i + 1; x.rank = r; });
+  // Rings and finals are counted here and nowhere else, so every page shows the same number.
+  // For those two, season and manager narrow the honors themselves: the rings won that season,
+  // or won with that manager. hits are the honors behind the number.
+  function board(key, { position = null, manager = null, season = null, name = '', defenses = true } = {}) {
+    const B = BOARDS[key], honor = key === 'rings' || key === 'finals', q = name.toLowerCase().trim(), hits = (c) => (honor ? c[key].filter((x) => (!season || x.season === String(season)) && (!manager || x.m === manager)) : null);
+    const all = [...careers.values()].filter((c) => (defenses || !c.def) && (!position || c.pos === position)).map((c) => ({ c, hits: hits(c) })).filter(({ c, hits: h }) => (honor ? h.length > 0 : (B.ok ? B.ok(c) : B.v(c) > 0) && (!manager || c.teams.includes(manager))));
+    const s = all.map((x) => ({ ...x, v: honor ? x.hits.length : B.v(x.c) })).sort((a, b) => b.v - a.v || B.tie(b.c) - B.tie(a.c) || a.c.name.localeCompare(b.c.name) || a.c.pid.localeCompare(b.c.pid)); let r = 0; s.forEach((x, i) => { if (!i || x.v !== s[i - 1].v) r = i + 1; x.rank = r; });
     return q ? s.filter((x) => x.c.name.toLowerCase().includes(q)) : s;
   }
   return { coverage, rows, events, titles, careers, awards, starterTotals, board, BOARDS, whole, rosterWhole, from, career: (pid) => careers.get(String(pid)) ?? null };
