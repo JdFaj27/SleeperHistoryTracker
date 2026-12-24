@@ -24,6 +24,17 @@ When the run turns green, your address is `https://YOUR-USERNAME.github.io/REPOS
 
 Seasons are stored by year and replaced, never added twice. Finished seasons are kept as they are. If Sleeper ever returns less than is already saved, the saved version stays. Every earlier version also remains in the repository's history.
 
+## Try a branch with your real league before merging
+
+Every branch carries the same locked league files as the live site, so you can open one on your own computer. Nothing is published, and nothing is downloaded from Sleeper.
+
+1. On GitHub, switch to the branch, then choose **Code > Download ZIP** and unzip it.
+2. Open a terminal in that folder and run `node test/serve.mjs`. It needs Node 20 or later.
+3. Open `http://127.0.0.1:8080` and enter the league passcode. The league is unlocked only in your browser.
+4. Press Ctrl+C in the terminal when you're done, and delete the folder.
+
+Known improvements waiting for approval are in [FOLLOW-UPS.md](FOLLOW-UPS.md).
+
 ## The Newsroom
 
 A private league newspaper. By default it runs only when someone presses **Actions > Newsroom > Run workflow**. A daily check is prepared but switched off.
