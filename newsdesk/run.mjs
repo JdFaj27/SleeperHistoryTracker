@@ -4,7 +4,8 @@
 //   draft           write an encrypted draft that is not on the site, or skip the day
 //   approve         publish that exact draft. Needs the code shown when the draft is read
 //   relock          move the archive to a new passcode
-//   rebuild-backup  recreate a missing backup from the verified originals
+//   rebuild-backup  recreate a missing backup or marker from the verified originals
+//   restore-notes   bring back a missing notes file from the repository history or backup
 // A scheduled run can only make a draft. It writes the draft and status files and nothing
 // else: no edition, no notice, no change to the website's files.
 // There is no mode that publishes without an approval code. Every edition needs one.
@@ -19,16 +20,17 @@ import { EMPTY_CORRECTIONS, build } from '../site/js/engine.js';
 import { extend } from '../site/js/careers.js';
 import { addLineups } from '../site/js/lineups.js';
 import { draftOrder, draftProblems } from '../site/js/draft-order.js';
-import { append, canonical, exists, headOf, openArchive, print, put, realCodec, saveStatus, sha, writeReading, writeSums } from './archive.mjs';
-import { backUp } from './backup.mjs';
+import { append, canonical, exists, headOf, list, makeMarker, openArchive, print, put, realCodec, saveStatus, sha, writeReading, writeSums } from './archive.mjs';
+import { backUp, restoreFromBackup } from './backup.mjs';
 import { truth } from './facts.mjs';
 import { readSleeper } from './read.mjs';
 import { relock } from './relock.mjs';
+import { GONE, NOT_STARTED, NO_BACKUP, NO_MARKER, NO_NOTES, readEvidence, startState } from './state.mjs';
 import { LIMITS, checkPicks, choose, holdReason, validate } from './rules.mjs';
 import { coverage, finish, writer } from './stories.mjs';
-import { verifyAll } from './verify.mjs';
+import { latestSet, verifyAll } from './verify.mjs';
 
-export const MODES = ['check', 'draft', 'approve', 'relock', 'rebuild-backup'];
+export const MODES = ['check', 'draft', 'approve', 'relock', 'rebuild-backup', 'restore-notes'];
 const LEAGUE = ['league', 'archive', 'corrections'], daysBetween = (a, b) => Math.round((Date.parse(b) - Date.parse(a)) / 864e5);
 export const eastern = (now) => new Intl.DateTimeFormat('en-CA', { timeZone: 'America/New_York' }).format(now);
 const weekday = (now) => new Intl.DateTimeFormat('en-US', { timeZone: 'America/New_York', weekday: 'short' }).format(now);
@@ -57,17 +59,41 @@ function requestProblem(q, A, L) {
   return '';
 }
 
-export async function runNewsroom({ root, backup = null, leagueId, passcode, oldPasscode, mode = 'check', approval = '', scheduled = false, base, gapMs, between, now = new Date(), codec = realCodec, step = async () => {}, log = () => {} }) {
+export async function runNewsroom({ root, backup = null, leagueId, passcode, oldPasscode, mode = 'check', approval = '', scheduled = false, evidence = null, base, gapMs, between, now = new Date(), codec = realCodec, step = async () => {}, log = () => {} }) {
   if (!MODES.includes(mode)) throw new SafeError('Unknown Newsroom mode.');
   if (scheduled && mode !== 'draft') throw new SafeError('A scheduled run may only make a draft. Nothing was changed.');
   if ((passcode ?? '').trim().length < 12) throw new SafeError('LEAGUE_PASSCODE is missing or shorter than 12 characters.');
   const guard = await leaguePrint(root), open = codec.open, stop = (r) => { if (r.problems.length) throw new SafeError(`Newsroom stopped, nothing was published. ${r.problems[0]}`); };
-  if (mode === 'relock') { const r = await relock(root, oldPasscode, passcode, { codec, step }); if (backup && r.count) await backUp(root, backup, passcode, { codec, newSet: true }); log('The Newsroom archive now uses the new passcode. Every item was checked.'); return { relocked: r.count }; }
+  const raw = await exists(join(root, 'newsroom/ledger.enc.json')), lastSet = backup ? await latestSet(backup) : null;
+  // A vanished archive is reported before anything tries to open, rebuild or re-lock it.
+  if (!raw && (await startState({ dir: join(root, 'newsroom'), ledger: { entries: [] }, status: null, backupSet: lastSet, evidence })).error) throw new SafeError(GONE);
+  if (mode === 'relock') { const r = await relock(root, oldPasscode, passcode, { codec, step }); if (backup && r.count) await backUp(root, backup, passcode, { codec, newSet: true }); log(r.count ? 'The Newsroom archive now uses the new passcode. Every item was checked.' : NOT_STARTED); return { relocked: r.count }; }
 
-  // 1. Nothing happens until both copies of the archive are proven intact.
-  const A = await openArchive(root, passcode, codec), first = await verifyAll(root, backup, passcode, { open, reading: false }); stop(first); const startHead = headOf(A.ledger);
-  if (backup && first.main.count && !first.back.set) { if (mode !== 'rebuild-backup') throw new SafeError('Newsroom stopped, nothing was published. The backup is missing. Run “rebuild-backup” after checking why.'); await backUp(root, backup, passcode, { codec }); log('The backup was rebuilt from the verified originals.'); return { rebuilt: true }; }
-  if (mode === 'rebuild-backup') { log('The backup already exists and is intact.'); return { rebuilt: false }; }
+  // 1. Nothing happens until the archive's state is known and both copies are proven intact.
+  const A = await openArchive(root, passcode, codec), state = await startState({ dir: A.dir, ledger: A.ledger, status: A.status, backupSet: lastSet, evidence });
+  if (state.error) throw new SafeError(state.error);
+  const fixing = mode === 'rebuild-backup', first = await verifyAll(root, backup, passcode, { open, reading: false, marker: !fixing && !state.markerLost }); stop(first); const startHead = headOf(A.ledger), started = state.kind === 'started';
+  if (mode === 'restore-notes') { if (A.status) { log('The notes file is present. Nothing needed restoring.'); return { restored: false }; } await restoreNotes(); return { restored: true }; }
+  if (fixing) {
+    if (!started) { log(NOT_STARTED); return { rebuilt: false }; }
+    const lostBackup = backup && !first.back.set, lostFile = state.marker == null; if (!lostBackup && !state.markerLost) { log('The backup and marker already exist and are intact.'); return { rebuilt: false }; }
+    // The tag keeps its original text if it survived. Otherwise the file's text is used, or a new one is made.
+    if (lostFile) await put(join(A.dir, 'started.json'), evidence?.tag ?? makeMarker(A.ledger.entries[0]));
+    if (backup) await backUp(root, backup, passcode, { codec }); stop(await verifyAll(root, backup, passcode, { open, reading: false }));
+    log(`${[lostBackup ? 'The backup was' : '', state.markerLost ? 'The marker was' : ''].filter(Boolean).join(' rebuilt. ')} rebuilt. Every original was verified first.`); return { rebuilt: true };
+  }
+  if (started && backup && !first.back.set) throw new SafeError(NO_BACKUP);
+  if (state.markerLost) throw new SafeError(NO_MARKER);
+  if (state.notesLost) throw new SafeError(NO_NOTES);
+  if (!started) log(`${NOT_STARTED} Checked so far: the website’s code, the league files’ encryption, and that no stray files are present.`);
+  else log(`Archive verified: ${first.main.count} item(s), the ledger and the marker.${first.back ? ` The backup holds ${first.back.count} matching item(s).` : ''}`);
+
+  // Notes come back from the newest copy that opens: the repository's history first, then the backup.
+  async function restoreNotes() {
+    const copies = [['the repository history', evidence?.notes]]; if (lastSet) for (const f of (await list(lastSet.dir)).filter((x) => x.startsWith('notes/')).reverse()) copies.push(['the backup', (await exists(join(lastSet.dir, f))).toString('utf8')]);
+    for (const [where, t] of copies) { if (!t) continue; for (const p of [passcode, oldPasscode].filter(Boolean)) { let v = null; try { v = await open(t, p); } catch { continue; } if (v?.v !== 1 || !(Date.parse(v.startedAt) <= now.getTime()) || typeof v.held !== 'object') continue; await saveStatus(A, v, passcode, codec); log(`The notes file was restored from ${where}. Waiting stories will return in the next draft.`); return; } }
+    throw new SafeError('RECOVERY REQUIRED. Nothing was changed. No usable copy of the notes was found in the repository history or the backup. Restore newsroom/status.enc.json from an offline copy.');
+  }
   const source = (await readFile(new URL('./stories.mjs', import.meta.url), 'utf8')), date = eastern(now), status = structuredClone(A.status ?? { v: 1, startedAt: now.toISOString(), savedAt: null, checkedAt: null, held: {}, shownHeld: [], skips: [], desk: [], firstWeek: null });
 
   // 2. League data, opened for reading only.
@@ -91,7 +117,7 @@ export async function runNewsroom({ root, backup = null, leagueId, passcode, old
   const draftFile = join(A.dir, 'draft.enc.json');
   if (mode !== 'check') {
     // 4. Sleeper, read twice. On import days names come from the league file.
-    const live = await readSleeper({ leagueId, base, gapMs, between, skipPlayers: weekday(now) === 'Wed' && [8, 9, 10, 11, 0].includes(now.getUTCMonth()) });
+    const live = await readSleeper({ leagueId, base, gapMs, between, fromSeason: status.firstWeek.season, skipPlayers: weekday(now) === 'Wed' && [8, 9, 10, 11, 0].includes(now.getUTCMonth()) });
     const p = checkPicks({ db, live }), season = [...L.seasons].reverse().find((s) => s.regularComplete)?.season, decision = A.notices().filter((n) => n.kind === 'decision' && n.season === season).at(-1);
     let order = season ? draftOrder(L, season, decision) : null; const real = order && live.current.drafts.find((d) => String(d.season) === order.for && live.current.league.season === order.for);
     if (order && real && draftProblems(real, order).length) order = { ...order, status: 'review' };
@@ -125,7 +151,7 @@ export async function runNewsroom({ root, backup = null, leagueId, passcode, old
   }
 
   // 5. Save. Quiet days change no files, apart from one status note a week.
-  status.checkedAt = date; status.shownHeld = Object.values(status.held).filter((h) => daysBetween(h.since, date) >= LIMITS.heldDays).map(({ topic, why, since }) => ({ topic, why, since }));
+  status.checkedAt = date; status.archive = A.ledger.entries.length > 0; status.shownHeld = Object.values(status.held).filter((h) => daysBetween(h.since, date) >= LIMITS.heldDays).map(({ topic, why, since }) => ({ topic, why, since }));
   const save = result.published || handled || heldChanged || (result.drafted && !result.kept) || result.dropped || !status.savedAt || daysBetween(status.savedAt, date) >= 7;
   if (save) { status.savedAt = date; await saveStatus(A, status, passcode, codec); await step('status'); if (A.ledger.entries.length && !scheduled) await writeReading(A, passcode, codec); await step('reading'); await writeSums(root); await step('sums'); }
   stop(await verifyAll(root, backup, passcode, { open }));
@@ -137,6 +163,12 @@ export async function runNewsroom({ root, backup = null, leagueId, passcode, old
 
 if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
   const stop = guardProcess('Newsroom stopped: '), e = process.env, root = fileURLToPath(new URL('..', import.meta.url));
-  if (process.argv[2] === 'backup') backUp(root, resolve(e.BACKUP_DIR), e.LEAGUE_PASSCODE).then(() => console.log('Backup checked and up to date.')).catch(stop);
-  else runNewsroom({ root, backup: e.BACKUP_DIR ? resolve(e.BACKUP_DIR) : null, leagueId: e.LEAGUE_ID?.trim(), passcode: e.LEAGUE_PASSCODE, oldPasscode: e.LEAGUE_PASSCODE_OLD || undefined, mode: e.MODE, approval: e.APPROVAL_CODE, scheduled: e.GITHUB_EVENT_NAME === 'schedule', base: e.SLEEPER_BASE, gapMs: e.SLEEPER_BASE ? 0 : undefined, between: e.SLEEPER_BASE ? 0 : undefined, log: (x) => { console.log(x); if (e.GITHUB_STEP_SUMMARY) appendFileSync(e.GITHUB_STEP_SUMMARY, `${x}\n`); } }).catch(stop);
+  const log = (x) => { console.log(x); if (e.GITHUB_STEP_SUMMARY) appendFileSync(e.GITHUB_STEP_SUMMARY, `${x}\n\n`); };
+  if (process.argv[2] === 'backup') backUp(root, resolve(e.BACKUP_DIR), e.LEAGUE_PASSCODE).then((r) => console.log(r.count ? `Backup verified: ${r.count} item(s) match the archive.` : NOT_STARTED)).catch(stop);
+  // On your own computer, after a loss: node newsdesk/run.mjs from-backup <backup folder>
+  else if (process.argv[2] === 'from-backup') restoreFromBackup(resolve(process.argv[3] ?? ''), root, e.LEAGUE_PASSCODE ?? '').then((r) => console.log(`Restored and verified ${r.count} item(s). Upload the newsroom and site/data/news folders, then run “rebuild-backup”.`)).catch(stop);
+  else (async () => {
+    if (!e.EVIDENCE_DIR) throw new SafeError('The repository’s history was not checked first. Nothing was changed.');
+    await runNewsroom({ root, evidence: await readEvidence(resolve(e.EVIDENCE_DIR)), backup: e.BACKUP_DIR ? resolve(e.BACKUP_DIR) : null, leagueId: e.LEAGUE_ID?.trim(), passcode: e.LEAGUE_PASSCODE, oldPasscode: e.LEAGUE_PASSCODE_OLD || undefined, mode: e.MODE, approval: e.APPROVAL_CODE, scheduled: e.GITHUB_EVENT_NAME === 'schedule', base: e.SLEEPER_BASE, gapMs: e.SLEEPER_BASE ? 0 : undefined, between: e.SLEEPER_BASE ? 0 : undefined, log });
+  })().catch(stop);
 }

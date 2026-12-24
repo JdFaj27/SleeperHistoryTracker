@@ -28,7 +28,7 @@ export function writer(ctx) {
   const nameOf = (id) => { const m = L.manager(id); return m && m.name !== 'Unknown' ? m.name : cur.users.find((u) => u.user_id === id)?.display_name ?? ''; };
   const M = (id) => f(`m/${en(id)}`, nameOf(id)), Who = (y, r) => M(bossOf(y, r));
   const P = (pid) => { const x = live.players[pid]; return f(`player/${en(pid)}`, x ? (x.position === 'DEF' ? `${x.first_name} ${x.last_name}` : x.full_name ?? `${x.first_name} ${x.last_name}`) : L.player(pid).n); };
-  const Y = (y) => f(`year/${y}`, y), WK = (y, w) => f(`week/${y}/${w}`, w), at = coverage(db, live, last.season), usable = (y) => y === last.season && at.week > 0 && !at.behind;
+  const Y = (y) => f(`year/${y}`, y), WK = (y, w) => f(`week/${y}/${w}`, w), at = coverage(db, live, last.season), atIn = (y) => (y === last.season ? at : coverage(db, live, y)), old = (y) => y !== last.season, usable = (y) => y === last.season && at.week > 0 && !at.behind;
   // Regular-season table as it stood after any week, so a late recap never shows later results.
   const tableAt = (y, w) => { const s = L.seasons.find((q) => q.season === y), upTo = Math.min(w, s.settings.playoffStart - 1); return s.teams.map(({ roster: r }) => { const gs = L.games.filter((g) => g.season === y && g.type === 'regular' && g.wk <= upTo && [g.a.r, g.b.r].includes(r)), me = (g) => (g.a.r === r ? g.a.m : g.b.m), sc = L.scores.filter((q) => q.season === y && q.r === r && q.wk <= upTo && q.type === 'regular'), med = (k) => sc.filter((q) => q.med === k).length;
     const n = { r, m: bossOf(y, r), w: gs.filter((g) => !g.tie && g.w === me(g)).length + med(1), l: gs.filter((g) => !g.tie && g.w !== me(g)).length + med(-1), t: gs.filter((g) => g.tie).length + med(0), pf: Math.round(100 * sc.reduce((a, q) => a + q.p, 0)) / 100 }; n.pct = (n.w + n.t / 2) / (n.w + n.l + n.t); return n; }).sort((a, b) => b.pct - a.pct || b.pf - a.pf).map((x, i) => ({ ...x, rank: i + 1 })); };
@@ -81,7 +81,7 @@ export function writer(ctx) {
     const body = [sure(t`${M(best.x.m)} had the highest score of Week ${WK(y, w)}, with ${side(best.g, best.x)} points.`), ...(close && gs.length > 1 ? [sure(t`The closest game was decided by ${Mar(close)}: ${M(win(close).m)} over ${M(lose(close).m)}.`)] : []),
       grid('confirmed', ['Result', 'Score', 'Score', 'Margin'], gs.map((g) => { const [p, q] = g.tie ? [g.a, g.b] : [win(g), lose(g)]; return [[M(p.m), ' ', f(`result/${y}/${g.wk}/${p.r}`, g.tie ? 'tied' : 'beat'), ' ', M(q.m)], [side(g, p)], [side(g, q)], [Mar(g)]]; }))];
     if (!semi && gs[0].type === 'regular') body.push(sure(t`Regular-season standings, through Week ${WK(y, w)}:`), table(y, w));
-    return article({ key: `recap:${y}:${w}`, cls: 'news', rank: 80 - (at.week - w) / 10, asOf: asOf(y, w), note: w < at.week ? 'This recap ran late because the week’s scores were imported late.' : '', season: y, topic: 'recap', label: 'Confirmed', headline: h.x, tpl: h.tpl, body, covers: [`recap:${y}:${w}`], managers: gs.flatMap((g) => [g.a.m, g.b.m]), needsDb: y, sources: [db1] });
+    return article({ key: `recap:${y}:${w}`, cls: 'news', rank: (old(y) ? 46 : 80) - (atIn(y).week - w) / 10, asOf: asOf(y, w), note: old(y) ? 'This recap ran late. It describes an earlier season, with the standings as they were that week.' : w < at.week ? 'This recap ran late. It shows the standings as they were that week.' : '', season: y, topic: 'recap', label: 'Confirmed', headline: h.x, tpl: h.tpl, body, covers: [`recap:${y}:${w}`], managers: gs.flatMap((g) => [g.a.m, g.b.m]), needsDb: y, sources: [db1] });
   }
 
   // ---- Preview ----------------------------------------------------------------------
@@ -119,9 +119,10 @@ export function writer(ctx) {
 
   // ---- Season, draft order, draft capital -------------------------------------------
   function season(s) {
+    const at = atIn(s.season);
     const y = s.season, c = s.champ, u = s.runnerUp, g = s.final, C = f(`champ/${y}`, nameOf(c.m)), U = f(`second/${y}`, nameOf(u.m)), S = (r) => f(`side/${y}/${g.wk}/${r}`, pts([g.a, g.b].find((x) => x.r === r).p)), best = s.rows.find((r) => r.rank === 1), v = s.finalsMvp;
     const h = vary('champ', [t`${C} wins the ${Y(y)} championship`, t`${C} is the ${Y(y)} champion`], y), high = Math.max(...L.scores.filter((x) => x.season === y).map((x) => x.p));
-    return article({ key: `season:${y}`, cls: 'news', rank: 100, season: y, topic: 'season', label: 'Confirmed', headline: h.x, tpl: h.tpl, covers: [`season:${y}`], asOf: asOf(y, at.week), needsDb: y, managers: [c.m, u.m, best.m], players: [v.pid], note, sources: [db1],
+    return article({ key: `season:${y}`, cls: 'news', rank: old(y) ? 47 : 100, season: y, topic: 'season', label: 'Confirmed', headline: h.x, tpl: h.tpl, covers: [`season:${y}`], asOf: asOf(y, at.week), needsDb: y, managers: [c.m, u.m, best.m], players: [v.pid], note: old(y) ? 'This story ran late. It describes an earlier season as it finished.' : note, sources: [db1],
       body: [sure(t`${C} beat ${U} in the final, ${S(c.roster)} to ${S(u.roster)}.`), sure(t`${f(`mvp/${y}/name`, L.player(v.pid).n)} is the Finals MVP, with ${f(`mvp/${y}/pts`, pts(v.p))} points.`), sure(t`${M(best.m)} had the best regular season, at ${Rec(y, best.roster, at.regular)} through Week ${WK(y, at.regular)}. The highest score by any team in any week, through Week ${WK(y, at.week)}, was ${f(`high/${y}`, pts(high))}.`), sure(t`Final regular-season standings, through Week ${WK(y, at.regular)}:`), table(y, at.regular)] });
   }
   function draft() {
@@ -156,10 +157,11 @@ export function writer(ctx) {
     const fresh = live.leagues.flatMap((l) => l.tx.filter((x) => x.status === 'complete' && !covered.has(`tx:${x.transaction_id}`) && (x.status_updated ?? x.created) >= ctx.since).map((tx) => ({ tx, y: l.league.season }))), seen = new Set(), un = fresh.filter((x) => !seen.has(x.tx.transaction_id) && seen.add(x.tx.transaction_id));
     for (const { tx, y } of un.filter((x) => x.tx.type === 'trade')) add(trade(tx, y));
     const mv = un.filter((x) => ['waiver', 'free_agent', 'commissioner'].includes(x.tx.type) && (Object.keys(x.tx.adds ?? {}).length || Object.keys(x.tx.drops ?? {}).length)); const good = mv.filter((x) => ctx.test?.(moves([x])) ?? true); if (good.length) add(moves(good));
-    // Every week imported since the Newsroom began gets its recap, however late the import.
-    // The championship week is told by the season story instead.
-    const done = built?.champ && built.final && built.complete; if (done) add(season(built));
-    const from = ctx.firstWeek && ctx.firstWeek.season === last.season ? ctx.firstWeek.week : 1; for (const w of last.weeks) if (w >= from && !(done && w >= built.final.wk)) add(recap(last.season, w));
+    // Every week and championship since the Newsroom began stays available until an edition
+    // containing it is approved, however late the import and even after a new season starts.
+    // The championship week is told by the season story instead of a recap.
+    const began = ctx.firstWeek ?? { season: last.season, week: 1 };
+    for (const s of db.seasons.filter((q) => q.season >= began.season)) { const b = L.seasons.find((q) => q.season === s.season), done = b?.champ && b.final && b.complete; if (!b) continue; if (done) add(season(b)); for (const w of s.weeks) if (w >= (s.season === began.season ? began.week : 1) && !(done && w >= b.final.wk)) add(recap(s.season, w)); }
     add(preview()); add(statusChange(prevPreview)); add(draft());
     const off = !live.matchups.length && live.state.season_type !== 'regular';
     if (off && !at.behind) { add(capital()); if (built?.complete) { for (const r of built.rows) add(managerReview(built, r.roster)); for (const p of [...L.pairs].filter((q) => q.n >= 2).sort((a, b) => b.n - a.n || Math.abs(a.all.a - a.all.b) - Math.abs(b.all.a - b.all.b)).slice(0, 4)) add(rivalry(p)); } }

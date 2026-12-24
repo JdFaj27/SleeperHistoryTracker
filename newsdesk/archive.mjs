@@ -3,12 +3,13 @@
 //   newsroom/originals/<season>/<date>.enc.json   one edition, exactly as published
 //   newsroom/notices/<number>.enc.json            corrections, withdrawals, decisions
 //   newsroom/ledger.enc.json                      every item in order, each fingerprinted
+//   newsroom/started.json                        permanent marker: an archive was started here
 //   newsroom/sums.json                            fingerprints of the locked files (public, reveals nothing)
 //   site/data/news/                               reading copies, rebuilt from the originals
 //
-// Everything except sums.json is encrypted. Fingerprints of the text itself stay inside
+// Everything except sums.json and started.json is encrypted. Neither reveals any content. Fingerprints of the text itself stay inside
 // the encrypted ledger, so nobody outside can test guesses about an article.
-import { createHash } from 'node:crypto';
+import { createHash, randomBytes } from 'node:crypto';
 import { mkdir, readFile, readdir, rename, rm, writeFile } from 'node:fs/promises';
 import { dirname, join } from 'node:path';
 import { SafeError } from '../importer/safe-error.mjs';
@@ -29,6 +30,14 @@ export const pool = async (items, f, n = 4) => { const out = []; let i = 0, bad 
 export const exists = async (f) => { try { return await readFile(f); } catch (e) { if (e.code === 'ENOENT') return null; throw e; } };
 export async function list(dir, base = dir) { let names; try { names = await readdir(dir, { withFileTypes: true }); } catch (e) { if (e.code === 'ENOENT') return []; throw e; } const out = []; for (const d of names) { const p = join(dir, d.name); if (d.isDirectory()) out.push(...await list(p, base)); else out.push(p.slice(base.length + 1).split('\\').join('/')); } return out.sort(); }
 export async function put(file, text) { await mkdir(dirname(file), { recursive: true }); await writeFile(`${file}.tmp`, text); await rename(`${file}.tmp`, file); }
+
+// The marker ties this repository to one archive for good. It holds a random value and a
+// fingerprint of that value with the ledger's first entry, so it can be checked against the
+// archive but says nothing about it. It does not depend on the passcode. The same text is
+// kept as a Git tag outside every branch (see git.sh), and Git history is a third witness.
+export const MARKER_NOTE = 'An encrypted Newsroom archive was started in this repository. If it is missing, restore it. See RESTORE.md.';
+export const makeMarker = (first, salt = randomBytes(16).toString('hex')) => `${JSON.stringify({ note: MARKER_NOTE, salt, first: sha(`${salt}:${print(first)}`) })}\n`;
+export function markerFits(text, first) { try { const m = JSON.parse(text); return makeMarker(first, m.salt) === text && /^[0-9a-f]{32}$/.test(m.salt); } catch { return false; } }
 
 export const editionFile = (e) => `originals/${e.season}/${e.date}.enc.json`;
 export const noticeFile = (n) => `notices/${String(n).padStart(4, '0')}.enc.json`;
@@ -61,6 +70,7 @@ export async function append(A, item, kind, pass, codec = realCodec, step = asyn
   if (A.ledger.entries.some((x) => x.file === e.file) || await exists(file)) throw new SafeError('That archive file already exists. Published items are never replaced.');
   await put(file, await codec.lock(item, pass)); await step('original');
   A.ledger.entries.push(e); A.items.push(item);
+  if (A.ledger.entries.length === 1) await put(join(A.dir, 'started.json'), makeMarker(e));
   await put(join(A.dir, 'ledger.enc.json'), await codec.lock(A.ledger, pass)); await step('ledger');
   return e;
 }

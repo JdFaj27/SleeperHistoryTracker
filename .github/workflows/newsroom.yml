@@ -13,7 +13,7 @@ on:
         description: "What to do"
         type: choice
         default: check
-        options: [check, draft, approve, relock, rebuild-backup]
+        options: [check, draft, approve, relock, rebuild-backup, restore-notes]
       code:
         description: "Approval code (only for approve)"
         type: string
@@ -37,10 +37,12 @@ jobs:
     env:
       MODE: ${{ github.event_name == 'schedule' && 'draft' || inputs.mode }}
       BACKUP_DIR: ${{ github.workspace }}/../newsroom-backup
+      EVIDENCE_DIR: ${{ github.workspace }}/../newsroom-evidence
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           ref: main
+          fetch-depth: 0 # the full history shows whether an archive existed before
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: 22.24.0
@@ -48,6 +50,8 @@ jobs:
         run: node test/check-private.mjs
       - name: Attack the archive protections with made-up data
         run: node test/newsroom.mjs --quick
+      - name: Look for signs of an earlier archive
+        run: newsdesk/git.sh evidence
       - name: Get the backup
         run: newsdesk/git.sh fetch-backup
       - name: Run the Newsroom
@@ -71,6 +75,8 @@ jobs:
         env:
           LEAGUE_PASSCODE: ${{ secrets.LEAGUE_PASSCODE }}
         run: newsdesk/git.sh check-backup
+      - name: Save or check the permanent marker
+        run: newsdesk/git.sh save-marker
 
   publish:
     needs: newsroom

@@ -34,7 +34,8 @@ A private league newspaper. By default it runs only when someone presses **Actio
 | `draft` | Writes an encrypted draft that isn't on the site, or skips the day |
 | `approve` | Publishes that exact draft. Needs its approval code |
 | `relock` | Moves the archive to a new passcode |
-| `rebuild-backup` | Recreates a missing backup from the verified originals |
+| `rebuild-backup` | Recreates a missing backup or permanent marker, after checking every original |
+| `restore-notes` | Brings back a missing notes file from the repository history or the backup |
 
 **Every edition needs approval.** No choice publishes on its own.
 
@@ -71,10 +72,17 @@ Three or more tied teams are ordered only where every reading of the head-to-hea
 
 The desk page shows nothing about the order until the season is complete.
 
+### The permanent marker
+
+When the first item is published, the job writes `newsroom/started.json` and saves the same text as a Git tag named `newsroom-started`. It holds a random value and a fingerprint tied to the archive's first entry, and reveals nothing. Every run also looks at the repository's history, the backup branch and the notes. The job treats the repository as new only if **all** of them show that nothing was ever here.
+
+After the first edition, add a ruleset (Settings > Rules > Rulesets) that blocks deleting or updating the `newsroom-started` tag, and one that blocks deleting or force-pushing `main` and `newsroom-archive`.
+
 ### If the Newsroom stops
 
 - **Red run:** open it and read the last line. Nothing was published. Run `check` again after a few minutes.
-- **"The backup is missing":** find out why before running `rebuild-backup`.
+- **"The archive has not been started yet":** normal before the first edition. Nothing is claimed about articles or backups until some exist.
+- **"RECOVERY REQUIRED":** something that existed before is gone. Nothing was changed, and the message names what is missing. Don't make a draft. Follow [RESTORE.md](RESTORE.md).
 - **"The archive and its backup disagree":** don't run anything else. Compare both with an offline copy.
 - **Schedules switched off by GitHub:** GitHub does this in public repositories after 60 days without activity, and doesn't say what counts as activity. Don't rely on automatic commits to prevent it. Open Actions, select each workflow, choose **Enable workflow**, then **Run workflow**. This applies to **Update league** too.
 
@@ -87,7 +95,7 @@ It runs once a day at 11:15 AM Eastern all year, and can only write a draft. It 
 - **The weekly import** runs Wednesdays at 14:23 UTC: 10:23 AM Eastern in daylight time, 9:23 AM in standard time. That leaves 52 or 112 minutes. GitHub can delay or drop either run.
 - **Late or failed import:** transactions are still covered. Statistics from an incomplete week are left out, and recaps and previews wait. The reader shows a warning. Missed recaps are written after the next successful import.
 - **Failed check:** nothing is saved. The next day covers the same news once.
-- **Unapproved drafts:** news that hasn't been published stays available for the next draft. Previews and status updates drop out once they're out of date.
+- **Unapproved drafts:** each draft is rebuilt from everything not yet published. Trades, roster moves, weekly recaps and championship stories stay available until you approve an edition containing them, even after a new season begins, and keep their original season, week and statistics. Previews, status updates and draft-order stories drop out once they're out of date.
 - **From February to August** the import doesn't run, so statistics stay as of the last one. Transactions and picks still come from Sleeper daily.
 
 To rebuild everything from a saved ZIP, see [RESTORE.md](RESTORE.md).

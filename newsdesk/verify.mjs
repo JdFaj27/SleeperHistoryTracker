@@ -46,6 +46,13 @@ export async function verifyCopy(dir, pass, { open = plainOpen, ledgerFile = 'le
   return { problems, ledger, items, count: ledger.entries.length };
 }
 
+// The marker beside the archive must match the ledger's first entry.
+export async function verifyMarker(dir, ledger) {
+  let t; try { t = await readFile(join(dir, 'started.json'), 'utf8'); } catch { return ['The archive’s permanent marker is missing.']; }
+  try { const m = JSON.parse(t); if (/^[0-9a-f]{32}$/.test(m.salt) && m.first === digest(`${m.salt}:${fp(ledger.entries[0])}`)) return []; } catch { /* reported below */ }
+  return ['The archive’s permanent marker was altered.'];
+}
+
 // The backup must hold the same items, in the same order, as the start of the main copy.
 export function compare(main, backup) {
   const out = [], a = main.ledger?.entries, b = backup.ledger?.entries; if (!a || !b) return out;
@@ -83,14 +90,16 @@ export async function verifyBackup(backup, pass, { open = plainOpen } = {}) {
   const s = await latestSet(backup); if (!s) return { problems: [], ledger: { entries: [] }, items: new Map(), count: 0, set: null };
   const r = await verifyCopy(s.dir, pass, { open, ledgerFile: s.ledgerFile, where: 'The backup' });
   if (r.ledger && Number(s.ledgerFile.slice(7, 13)) !== r.count) r.problems.push('The backup: the newest ledger has the wrong length.');
+  for (const f of (await walk(s.dir)).filter((x) => x.startsWith('notes/'))) { try { await open(await readFile(join(s.dir, f), 'utf8'), pass); } catch { r.problems.push('The backup: a saved copy of the notes is damaged.'); } }
   // Earlier sets use old passcodes, so their locked bytes are compared instead.
   if (s.sets.length > 1) { let rec; try { rec = await open(await readFile(join(s.dir, 'earlier.enc.json'), 'utf8'), pass); } catch { r.problems.push('The backup: the record of earlier sets is missing.'); }
     if (rec) for (const d of s.sets.slice(0, -1)) { const files = (await walk(join(backup, d))).sort(), was = rec[d] ?? {}; if (files.length !== Object.keys(was).length) r.problems.push('The backup: an earlier set gained or lost a file.'); for (const f of files) if (digest(await readFile(join(backup, d, f))) !== was[f]) r.problems.push('The backup: an earlier set was changed.'); } }
   return { ...r, problems: [...new Set(r.problems)], set: s.set };
 }
 
-export async function verifyAll(root, backup, pass, { open = plainOpen, reading = true } = {}) {
+export async function verifyAll(root, backup, pass, { open = plainOpen, reading = true, marker = true } = {}) {
   const main = await verifyCopy(join(root, 'newsroom'), pass, { open }), problems = [...main.problems]; let back = null;
+  if (marker && main.ledger?.entries.length) problems.push(...await verifyMarker(join(root, 'newsroom'), main.ledger));
   if (main.ledger && !main.problems.length && reading) problems.push(...await verifyReading(root, main, pass, { open }));
   if (backup) { back = await verifyBackup(backup, pass, { open }); problems.push(...back.problems, ...compare(main, back)); }
   return { problems, main, back };
@@ -101,5 +110,7 @@ if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.ur
   if (!pass) { console.error('Set LEAGUE_PASSCODE first.'); process.exit(1); }
   let r; try { r = await verifyAll(root, backup, pass); } catch { console.error('The check could not finish.'); process.exit(1); }
   if (r.problems.length) { console.error(`Archive problem found:\n${r.problems.map((p) => `- ${p}`).join('\n')}`); process.exit(1); }
+  if (!r.main.count) { console.log('No published articles were found here, so no archive or backup was verified.'); process.exit(0); }
+  if (!r.back) console.log('No backup folder was given, so the backup was not checked.');
   console.log(`Archive intact: ${r.main.count} item(s) checked${r.back ? `, ${r.back.count} in the backup` : ''}.`);
 }

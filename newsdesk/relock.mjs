@@ -17,6 +17,7 @@ export async function relock(root, oldPass, newPass, { codec = realCodec, step =
   try {
     const files = ['ledger.enc.json', 'status.enc.json', 'draft.enc.json', ...now.ledger.entries.map((e) => e.file)];
     await pool(files, async (f) => { const t = await exists(join(dir, f)); if (!t) return; await put(join(next, f), await codec.lock(await codec.open(t.toString('utf8'), oldPass), newPass)); await step(f); });
+    const mark = await exists(join(dir, 'started.json')); if (mark) await put(join(next, 'started.json'), mark); // not locked, and never changes
     const re = await verifyCopy(next, newPass, { open: codec.open });
     if (re.problems.length || canonical(re.ledger) !== canonical(now.ledger)) throw new SafeError('Re-locking failed its check. Nothing was changed.');
     await step('swap');

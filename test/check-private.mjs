@@ -60,14 +60,16 @@ export function dataProblem(text) {
 export async function checkArchive(dir) {
   const problems = []; let files; try { files = await walk(dir); } catch (e) { if (e.code === 'ENOENT') return []; throw e; }
   if (!files.length) return [];
-  let sums = null, strangers = 0; const seen = new Set();
+  let sums = null, marker = false, strangers = 0; const seen = new Set();
   for (const f of files) {
     if (f.path === 'sums.json' && f.file) { try { const t = await readFile(f.full, 'utf8'), j = JSON.parse(t); if (Object.keys(j).join() !== 'note,files' || j.note !== 'Fingerprints of the locked files. They reveal nothing about the contents.' || !Object.entries(j.files).every(([k, v]) => ARCHIVE.test(k) && SUMMED.test(k) && /^[0-9a-f]{64}$/.test(v))) throw 0; sums = j.files; } catch { problems.push('The archive’s fingerprint list is damaged.'); } continue; }
+    if (f.path === 'started.json' && f.file) { marker = true; let ok = false; try { const t = await readFile(f.full, 'utf8'), j = JSON.parse(t); ok = `${JSON.stringify(j)}\n` === t && Object.keys(j).join() === 'note,salt,first' && j.note === 'An encrypted Newsroom archive was started in this repository. If it is missing, restore it. See RESTORE.md.' && /^[0-9a-f]{32}$/.test(j.salt) && /^[0-9a-f]{64}$/.test(j.first); } catch { /* reported below */ } if (!ok) problems.push('The archive’s permanent marker is damaged.'); continue; }
     if (!f.file || !ARCHIVE.test(f.path)) { strangers++; continue; }
     const raw = await readFile(f.full), t = raw.toString('utf8'); if (dataProblem(t) || t.includes('"empty"')) { problems.push('An archive file is not properly encrypted.'); continue; }
     if (SUMMED.test(f.path)) seen.add(`${f.path} ${hash(raw)}`);
   }
   if (strangers) problems.push(`${strangers} file(s) in the archive do not belong there.`);
+  if (seen.size && !marker) problems.push('The archive’s permanent marker is missing.');
   if (!sums) { if (seen.size) problems.push('The archive’s fingerprint list is missing.'); return [...new Set(problems)]; }
   const want = new Set(Object.entries(sums).map(([k, v]) => `${k} ${v}`));
   if ([...want].some((x) => !seen.has(x))) problems.push('A published archive file is missing or was altered.');
@@ -109,6 +111,8 @@ export async function seal({ site = join(ROOT, 'site'), manifest = join(ROOT, 's
 if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
   const sealing = process.argv.includes('--seal'); let problems;
   try { problems = await (sealing ? seal() : checkSite()); } catch { problems = ['The check could not finish.']; }
+  // Only the Newsroom's own recovery run may start while the marker is missing, to put it back.
+  if (process.env.MODE === 'rebuild-backup') problems = problems.filter((x) => x !== 'The archive’s permanent marker is missing.');
   if (problems.length) { console.error(`${sealing ? 'Not sealed' : 'Publishing stopped'}:\n${problems.map((p) => `- ${p}`).join('\n')}`); process.exit(1); }
   console.log(sealing ? 'Website code approved.' : 'Safe to publish: approved website code and encrypted data only.');
 }
