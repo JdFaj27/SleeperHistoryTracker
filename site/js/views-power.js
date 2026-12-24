@@ -3,6 +3,7 @@
 import { esc, f1, hooks, ord, rec, table, url } from './ui.js';
 import { CORE, MODEL, rate } from './power.js';
 import { currentLeague } from './draft-rules.js';
+import { countedStrength } from './strength.js';
 
 const person = (L, id) => (L.managers.has(id) ? L.manager(id) : { ...L.manager(id), id, name: L.corrections.names[id] || L.db.managers.find((m) => m.id === id)?.name || 'Unknown' });
 const RESERVE = new Set(['BN', 'IR', 'TAXI']), KIND = { contender: 'Contender', middle: 'Middle of the pack', rebuilding: 'Rebuilding' };
@@ -12,16 +13,15 @@ const LISTS = [['overall', 'Overall dynasty'], ['now', 'Current strength'], ['la
 // rosters, pick owners and the projected order, all from the last import.
 export function powerInput(L, D) {
   const C = currentLeague(L), s = [...L.seasons].reverse().find((x) => x.weeks.length); if (!C || !s || !D.owners) return null;
-  const set = [...L.db.seasons].reverse().find((x) => x.settings?.positions?.length)?.settings.positions ?? [], slots = set.filter((p) => !RESERVE.has(p)), games = new Map(), last = s.lineups[s.weeks.at(-1)] ?? {}; if (!slots.length) return null;
-  // A saved zero can mean "didn't play", so only real scores count.
-  for (const w of s.weeks) for (const l of Object.values(s.lineups[w] ?? {})) for (const [p, v] of Object.entries(l.x)) if (v !== 0) { if (!games.has(p)) games.set(p, {}); games.get(p)[w] = v; }
+  const set = [...L.db.seasons].reverse().find((x) => x.settings?.positions?.length)?.settings.positions ?? [], slots = set.filter((p) => !RESERVE.has(p)), last = s.lineups[s.weeks.at(-1)] ?? {}; if (!slots.length) return null;
+  const { games, baseline: replacement } = countedStrength(L, s);
   const W = D.owners, O = D.order, next = W.years[0], chancesOf = (r) => { if (!O.ready || O.for !== next) return null; const l = O.slots.flatMap((x) => (x.chances.length ? x.chances.filter((c) => c.r === r).map((c) => ({ slot: x.slot, p: c.p })) : (x.r ?? x.stand) === r ? [{ slot: x.slot, p: 1 }] : [])); const t = l.reduce((a, c) => a + c.p, 0); return t > 0 ? l.map((c) => ({ ...c, p: c.p / t })) : null; };
   const picks = [...W.picks.values()].map((p) => ({ ...p, ahead: +p.season - +next, chances: p.season === next ? chancesOf(p.orig) : null }));
   let fallback = false; const teams = C.now.teams.map((t) => {
     const saved = D.raw?.rosters?.find((x) => x.roster_id === t.roster), has = Array.isArray(saved?.players) && saved.players.length, ids = has ? saved.players.map(String) : Object.keys(last[t.roster]?.x ?? {}); if (!has) fallback = true;
     const out = new Set([...(has ? saved.reserve ?? [] : []), ...(has ? saved.taxi ?? [] : [])].map(String));
     return { id: t.roster, players: [...new Set(ids)].map((id) => ({ id, pos: L.player(id).p, out: out.has(id), games: games.get(id) ?? {} })), picks: picks.filter((p) => p.owner === t.roster) }; });
-  const weeks = s.weeks, replacement = Object.fromEntries(Object.entries(s.replacement ?? {}).map(([p, v]) => [p, v / Math.max(1, weeks.length)]));
+  const weeks = s.weeks;
   return { weeks, slots, replacement, teams, season: s.season, week: weeks.at(-1), fallback, fresh: +C.now.season > +s.season && (C.now.drafts ?? []).some((d) => d.status === 'complete') ? C.now.season : null, now: C.now.season, rows: new Map(s.rows.map((x) => [x.roster, x])), years: W.years, problems: W.problems, provisional: O.ready && !O.settled };
 }
 
@@ -47,6 +47,7 @@ const LIMITS = (I) => [
   'It doesn’t project future seasons, injuries, trades or NFL role changes.',
   `Strength comes from the ${I.season} season only, through week ${I.week}. Players with few games are pulled toward a player you could pick up for free.`,
   ...(I.fresh ? [`Rookies drafted in ${I.fresh} have no scores yet, so they add nothing until the season starts.`] : []),
+  'Consolation and third-place games are left out, as they are in Player Careers.',
   'It sees weeks when a player was on a roster in this league. Weeks when nobody had him aren’t counted.'];
 
 export function powerView(L, S, arg, redraw) {
@@ -69,7 +70,7 @@ export function powerView(L, S, arg, redraw) {
 }
 const gap = (d) => (Math.abs(d) < 0.05 ? 'about average' : `${f1(Math.abs(d))} ${d > 0 ? 'above' : 'below'} average`), withPicks = (I, R) => R.teams.map((t) => ({ ...t, picks0: I.teams.find((x) => x.id === t.id).picks }));
 
-const method = (I) => `<section><h2>How it works</h2><div class="pw-facts"><div><h3>Current strength</h3><p class="note">The best legal lineup from players who can start today. Players on injured reserve or the taxi squad are left out. An empty spot counts as a free pickup.</p></div><div><h3>Long-term value</h3><p class="note">Half is every quarterback, back, receiver and tight end’s scoring above a free pickup, bench included. Half is draft picks, where each pick is worth ${Math.round(100 * (1 - MODEL.pickFade))}% less than the one before and each later year ${Math.round(100 * (1 - MODEL.yearFade))}% less. Those rates are judgment calls.</p></div><div><h3>Contender, middle or rebuilding</h3><p class="note">Based on current strength only, compared with this league. It describes the roster, not what the manager plans to do. “Close call” means the label changed in more than 30% of the retests.</p></div></div>
+const method = (I) => `<section><h2>How it works</h2><div class="pw-facts"><div><h3>Current strength</h3><p class="note">The best legal lineup from players who can start today. Players on injured reserve or the taxi squad are left out. An empty spot counts as a free pickup: the best player left once every team’s starting spots are filled.</p></div><div><h3>Long-term value</h3><p class="note">Half is every quarterback, back, receiver and tight end’s scoring above a free pickup, bench included. Half is draft picks, where each pick is worth ${Math.round(100 * (1 - MODEL.pickFade))}% less than the one before and each later year ${Math.round(100 * (1 - MODEL.yearFade))}% less. Those rates are judgment calls.</p></div><div><h3>Contender, middle or rebuilding</h3><p class="note">Based on current strength only, compared with this league. It describes the roster, not what the manager plans to do. “Close call” means the label changed in more than 30% of the retests.</p></div></div>
   <h3 style="margin-top:28px">What it can’t see</h3><ul>${LIMITS(I).map((x) => `<li>${x}</li>`).join('')}</ul></section>`;
 
 function teamPage(L, I, R, t, who) {

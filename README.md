@@ -139,6 +139,7 @@ Rings are stored in a shared award format (`site/js/awards.js`) that later award
 - **Long-term value:** half player scoring above a free pickup, bench included, and half draft picks.
 - **Overall dynasty:** half of each.
 - **Contender, middle or rebuilding:** current strength compared with this league. It describes the roster, not the manager's plans.
+- **Games counted:** regular season and championship bracket only, the same rule as Player Careers. Consolation and third-place games are left out of player scoring, the free-pickup baseline and the Draft Center's team needs. `test/strength.mjs` proves changing those scores changes nothing.
 - **Likely range:** each rank is redone 300 times with the weeks drawn again and the model's choices changed. Wide ranges mean teams are close.
 
 **Limits:** player ages aren't saved, so older and younger rosters look the same. Nothing is projected. Newly drafted rookies count for nothing until they score. Pick values fall 10% per pick and 15% per year, which are judgment calls kept in `MODEL` in `site/js/power.js`.
@@ -146,6 +147,7 @@ Rings are stored in a shared award format (`site/js/awards.js`) that later award
 | File | What it does |
 | --- | --- |
 | `site/js/power.js` | The model. Knows nothing about one league |
+| `site/js/strength.js` | Which scores count, and the free-pickup baseline |
 | `site/js/views-power.js` | Reads the league for the model, and explains the results |
 
 ## Draft Center

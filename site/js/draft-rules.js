@@ -4,6 +4,7 @@
 //
 // The order rules themselves stay in draft-order.js, which the Newsroom also uses. This file
 // only reads them. It adds a projection, always labeled provisional, for slots still open.
+import { countedStrength } from './strength.js';
 import { draftOrder, ownership, pickYears, replay, sameOwners, standings, ROUNDS, YEARS } from './draft-order.js';
 import { pickList } from './mock-engine.js';
 
@@ -82,10 +83,9 @@ export function pickOwners(L) {
 // raw: the saved Sleeper originals for the season, or null.
 export function teamNeeds(L, raw, positions) {
   const s = [...L.seasons].reverse().find((x) => x.weeks.length); if (!s) return null;
-  const weeks = Math.max(1, s.weeks.length), last = s.lineups[s.weeks.at(-1)] ?? {}, seen = new Map();
-  for (const w of s.weeks) for (const l of Object.values(s.lineups[w] ?? {})) for (const [p, v] of Object.entries(l.x)) if (v !== 0) { if (!seen.has(p)) seen.set(p, new Map()); seen.get(p).set(w, v); }
+  const last = s.lineups[s.weeks.at(-1)] ?? {}, { games: seen, baseline } = countedStrength(L, s);
   const demand = {}; for (const p of s.settings.positions ?? []) if (!SKIP.has(p)) { const e = FLEX[p] ?? [p]; for (const q of e) demand[q] = (demand[q] ?? 0) + 1 / e.length; }
-  const rep = (p) => (s.replacement?.[p] ?? 0) / weeks, rate = (pid, p) => { const g = [...(seen.get(pid)?.values() ?? [])]; return { ppg: (g.reduce((a, b) => a + b, 0) + 3 * rep(p)) / (g.length + 3), games: g.length }; };
+  const rep = (p) => baseline[p] ?? 0, rate = (pid, p) => { const g = Object.values(seen.get(pid) ?? {}); return { ppg: (g.reduce((a, b) => a + b, 0) + 3 * rep(p)) / (g.length + 3), games: g.length }; };
   const teams = s.teams.map((t) => { const saved = raw?.rosters?.find((r) => r.roster_id === t.roster)?.players, ids = Array.isArray(saved) && saved.length ? saved.map(String) : Object.keys(last[t.roster]?.x ?? {});
     const depth = Object.fromEntries(positions.map((p) => [p, ids.filter((id) => L.player(id).p === p).map((id) => ({ pid: id, ...rate(id, p) })).sort((a, b) => b.ppg - a.ppg)]));
     const power = Object.fromEntries(positions.map((p) => { let left = demand[p] ?? 0, sum = 0; for (let i = 0; left > 1e-9; i++) { const k = Math.min(1, left); sum += k * (depth[p][i]?.ppg ?? 0); left -= k; } return [p, sum]; })); return { r: t.roster, m: s.rows.find((x) => x.roster === t.roster)?.m ?? t.manager, depth, power }; });
