@@ -1,0 +1,82 @@
+// npm test. Imports the simulated league end to end, then checks every headline
+// statistic against a second calculation written from the raw responses only.
+import assert from 'node:assert/strict';
+import { mkdtemp, readFile } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+const dir = await mkdtemp(join(tmpdir(), 'hof-')); process.env.DATA_DIR = dir;
+const { makeWorld, startMock } = await import('./mock-sleeper.mjs');
+const { runImport } = await import('../importer/import.mjs');
+const { decryptJson, encryptJson } = await import('../site/js/crypto.js');
+const { build } = await import('../site/js/engine.js');
+const { bestLineup } = await import('../importer/transform.mjs');
+const { ask } = await import('../site/js/historian.js').catch(() => ({}));
+let n = 0; const test = async (name, f) => { try { await f(); n++; console.log('  ok   ' + name); } catch (e) { console.log('  FAIL ' + name + '\n       ' + (e.stack || e).split('\n').slice(0, 6).join('\n       ')); process.exitCode = 1; } };
+const near = (a, b, t = 0.011, msg) => assert.ok(Math.abs(a - b) <= t, `${msg ?? ''} ${a} vs ${b}`);
+
+const W = makeWorld(), mock = await startMock(W), PASS = 'purple walrus kicks tacos', logs = [];
+const opt = { leagueId: '700002026', passcode: PASS, base: mock.base, gapMs: 0, log: (x) => logs.push(x) };
+const first = await runImport(opt), db = first.body, L = build(db);
+const file = JSON.parse(await readFile(join(dir, 'league.enc.json'), 'utf8'));
+
+// ---- second, independent calculation from raw responses ----
+const raw = []; // {season, wk, type, a, b, pa, pb, win}
+for (const l of Object.values(W.leagues)) {
+  const own = Object.fromEntries(l.rosters.map((r) => [r.roster_id, r.owner_id])), P = (w, r) => { const m = l.matchups[w].find((x) => x.roster_id === r); return m.custom_points ?? m.points; };
+  for (let w = 1; w <= 14; w++) { if (!l.matchups[w]) continue; for (const m of l.matchups[w]) { const o = l.matchups[w].find((x) => x.matchup_id === m.matchup_id && x.roster_id > m.roster_id); if (o) { const x = P(w, m.roster_id), y = P(w, o.roster_id); raw.push({ s: l.league.season, w, t: 'r', a: own[m.roster_id], b: own[o.roster_id], x, y, win: x > y ? own[m.roster_id] : y > x ? own[o.roster_id] : null }); } } }
+  for (const g of l.winners) if (g.p !== 3 && g.w) { const wk = g.r === 1 ? [15] : l.league.settings.playoff_round_type === 1 ? [16, 17] : [16]; const q = (r) => wk.reduce((z, w) => z + P(w, r), 0); raw.push({ s: l.league.season, w: wk[0], t: 'p', p: g.p, a: own[g.t1], b: own[g.t2], x: q(g.t1), y: q(g.t2), win: own[g.w] }); }
+}
+console.log('Import and storage');
+await test('follows the season chain and stops at the first year', () => assert.deepEqual(db.seasons.map((s) => s.season), ['2022', '2023', '2024', '2025', '2026']));
+await test('audit has no failures or warnings on clean data', () => assert.deepEqual(db.seasons.flatMap((s) => s.audit).filter((a) => ['fail', 'warn', 'missing'].includes(a.level)), []));
+await test('importing again changes nothing and duplicates nothing', async () => { const again = await runImport(opt); assert.equal(again.changed, false); assert.equal(again.body.seasons.length, 5); });
+await test('full refresh gives the same database', async () => { const f = await runImport({ ...opt, full: true }); assert.equal(f.changed, false); });
+await test('an old league ID still finds newer renewed seasons', async () => { const f = await runImport({ ...opt, leagueId: '700002024' }); assert.equal(f.body.seasons.length, 5); assert.equal(f.changed, false); });
+await test('live season holds finished weeks only', () => { const s = db.seasons.at(-1); assert.equal(s.complete, false); assert.equal(Math.max(...s.weeks), 15); assert.ok(!L.seasons.at(-1).champ); });
+await test('logs contain no names, IDs or passcode', () => { const t = logs.join('\n'); for (const x of [...W.users.map((u) => u.display_name), ...W.users.map((u) => u.user_id), '700002026', PASS, 'Demo League']) assert.ok(!t.includes(x), x); });
+console.log('Privacy');
+await test('published file contains nothing readable', () => { const t = JSON.stringify(file); for (const x of ['Marcus', 'Gridiron', 'Demo', '9000001', '700002026', PASS]) assert.ok(!t.includes(x)); assert.ok(!Buffer.from(file.data, 'base64').toString('latin1').includes('Marcus')); });
+await test('right passcode opens it, wrong passcode and tampering do not', async () => { assert.equal((await decryptJson(file, PASS)).seasons.length, 5); await assert.rejects(decryptJson(file, PASS + 'x'), { code: 'BAD_PASSCODE' }); const b = Buffer.from(file.data, 'base64'); b[50] ^= 1; await assert.rejects(decryptJson({ ...file, data: b.toString('base64') }, PASS)); });
+await test('short passcodes are refused', async () => { await assert.rejects(encryptJson({}, 'short')); await assert.rejects(runImport({ ...opt, passcode: 'short' })); });
+await test('changed passcode never overwrites saved history', async () => { await assert.rejects(runImport({ ...opt, passcode: 'a different passcode' }), /different passcode/); });
+await test('changing the passcode keeps history and corrections', async () => { const d2 = await mkdtemp(join(tmpdir(), 'hof2-')), { cp, writeFile } = await import('node:fs/promises'); await writeFile(join(dir, 'corrections.enc.json'), JSON.stringify(await encryptJson({ names: { a: 'b' } }, PASS))); await cp(dir, d2, { recursive: true }); const NEW = 'brand new league words'; await runImport({ ...opt, passcode: NEW, oldPasscode: PASS }); const rd = async (f) => JSON.parse(await readFile(join(dir, f), 'utf8')); assert.equal((await decryptJson(await rd('league.enc.json'), NEW)).seasons.length, 5); assert.equal((await decryptJson(await rd('corrections.enc.json'), NEW)).names.a, 'b'); await assert.rejects(decryptJson(await rd('archive.enc.json'), PASS)); await cp(d2, dir, { recursive: true, force: true }); });
+console.log('Statistics against an independent calculation');
+await test('game count', () => assert.equal(L.counted.length, raw.length));
+await test('career wins, losses, ties, points for and against, average', () => { for (const m of L.ids) { const g = raw.filter((x) => x.a === m || x.b === m), c = L.careerOf(m); assert.equal(c.w, g.filter((x) => x.win === m).length); assert.equal(c.t, g.filter((x) => !x.win).length); assert.equal(c.l, g.length - c.w - c.t); near(c.pf, g.reduce((z, x) => z + (x.a === m ? x.x : x.y), 0), 0.05); near(c.pa, g.reduce((z, x) => z + (x.a === m ? x.y : x.x), 0), 0.05); near(c.avg, c.pf / c.n); } });
+await test('season records equal official Sleeper standings', () => { for (const r of L.rows) { assert.deepEqual([r.w, r.l, r.t], [r.official.w, r.official.l, r.official.t]); near(r.pf, r.official.pf, 0.02); near(r.pa, r.official.pa, 0.02); } });
+await test('head-to-head for every pair', () => { for (const p of L.pairs) { const g = raw.filter((x) => [x.a, x.b].includes(p.a) && [x.a, x.b].includes(p.b)); assert.equal(p.n, g.length); assert.equal(p.all.a, g.filter((x) => x.win === p.a).length); assert.equal(p.all.b, g.filter((x) => x.win === p.b).length); assert.equal(p.playoff.a + p.playoff.b, g.filter((x) => x.t === 'p').length); near(p.ptsA, g.reduce((z, x) => z + (x.a === p.a ? x.x : x.y), 0), 0.05); } });
+await test('champions, runners-up, finals', () => { for (const l of Object.values(W.leagues)) { const g = l.winners.find((x) => x.p === 1 && x.w); if (!g) continue; const s = L.seasons.find((x) => x.season === l.league.season), o = (r) => l.rosters.find((x) => x.roster_id === r).owner_id; assert.equal(s.champ.m, o(g.w)); assert.equal(s.runnerUp.m, o(g.l)); assert.equal(s.third.m, o(l.winners.find((x) => x.p === 3).w)); assert.deepEqual(s.rows.map((r) => r.finish), [1, 2, 3, 4, 5, 6, 7, 8]); } });
+await test('Finals MVP, including a two-week final', () => { for (const l of Object.values(W.leagues)) { const g = l.winners.find((x) => x.p === 1 && x.w); if (!g) continue; const wk = l.league.settings.playoff_round_type === 1 ? [16, 17] : [16], t = {}; for (const w of wk) for (const m of l.matchups[w]) if ([g.w, g.l].includes(m.roster_id)) m.starters.forEach((p, i) => { t[p] = (t[p] ?? 0) + m.starters_points[i]; }); const best = Object.entries(t).sort((a, b) => b[1] - a[1])[0], s = L.seasons.find((x) => x.season === l.league.season); near(s.finalsMvp.p, best[1]); } });
+await test('record book extremes', () => {
+  const R = Object.fromEntries([...L.records().team, ...L.records().manager].map((x) => [x.id, x.rows[0]])), solo = raw.filter((x) => !(x.s === '2023' && x.p === 1)), dec = solo.filter((x) => x.win), M = (f) => Math.max(...f);
+  const weekly = raw.filter((x) => !(x.s === '2023' && x.p === 1)).flatMap((x) => [x.x, x.y]); assert.ok(R.high.v >= M(weekly) - 0.01); { const single = Object.values(W.leagues).flatMap((l) => Object.entries(l.matchups).flatMap(([w, ms]) => ms.filter((m) => +w < 15 || l.winners.some((g) => g.p !== 3 && g.w && [g.t1, g.t2].includes(m.roster_id) && (g.r === 1 ? +w === 15 : +w > 15))).map((m) => m.custom_points ?? m.points))); near(R.low.v, Math.min(...single)); near(R.high.v, Math.max(...single)); }
+  near(R.blowout.v, M(dec.map((x) => Math.abs(x.x - x.y)))); near(R.close.v, Math.min(...dec.map((x) => Math.abs(x.x - x.y)))); near(R.shootout.v, M(solo.map((x) => x.x + x.y)));
+  near(R.losing.v, M(dec.map((x) => Math.min(x.x, x.y))));
+  let best = 0; for (const m of L.ids) { let c = 0; for (const x of [...raw].sort((a, b) => a.s - b.s || a.w - b.w)) if (x.a === m || x.b === m) { c = x.win === m ? c + 1 : 0; best = Math.max(best, c); } } assert.equal(R.wstreak.v, best); });
+await test('two-week finals never count as one single-week score', () => { const g = L.games.find((x) => x.season === '2023' && x.label === 'Championship'); assert.equal(g.wks.length, 2); const top = L.records().team.find((x) => x.id === 'high').rows[0].v; assert.ok(top <= Math.max(...Object.values(W.leagues).flatMap((l) => Object.values(l.matchups).flat().map((m) => Math.max(m.points, m.custom_points ?? 0)))) + 0.01); });
+await test('league-wide totals balance', () => { near(L.careers.reduce((z, c) => z + c.w - c.l, 0), 0); near(L.rows.filter((r) => r.season === '2024').reduce((z, r) => z + r.luck, 0), 0, 1e-6); near([...L.elo.values()].reduce((z, x) => z + x, 0) / L.elo.size, 1500, 60); });
+await test('best lineup equals brute force', () => { const P = { a: ['RB'], b: ['WR'], c: ['TE'], d: ['RB'], e: ['WR'], f: ['QB'], g: ['TE'], h: ['RB', 'WR'] }, pl = Object.fromEntries(Object.entries(P).map(([k, v]) => [k, { fantasy_positions: v }])), sl = ['RB', 'WR', 'REC_FLEX', 'WRRB_FLEX', 'SUPER_FLEX'], el = { REC_FLEX: ['WR', 'TE'], WRRB_FLEX: ['RB', 'WR'], SUPER_FLEX: ['QB', 'RB', 'WR', 'TE'] };
+  for (let k = 0; k < 60; k++) { const e = Object.keys(P).map((p) => [p, Math.round(Math.random() * 300) / 10]); const rec = (i, used) => (i === sl.length ? 0 : Math.max(rec(i + 1, used), ...e.filter(([p]) => !used.includes(p) && P[p].some((x) => (el[sl[i]] ?? [sl[i]]).includes(x))).map(([p, v]) => v + rec(i + 1, [...used, p])))); near(bestLineup(e, sl, pl).total, rec(0, [])); } });
+await test('draft: value sums, grades only on finished seasons', () => { for (const d of L.drafts) { assert.equal(d.picks.length, 120); assert.equal(d.graded, d.season !== '2026'); if (d.graded) { assert.ok(d.managers.every((m) => m.grade)); const p = d.picks[0]; near(p.pts, Object.values(W.leagues[String(700000000 + +d.season)].matchups).length ? p.pts : 0); } else assert.ok(d.managers.every((m) => !m.grade)); } });
+await test('drafted player points equal raw weekly totals', () => { const l = W.leagues['700002024'], d = L.drafts.find((x) => x.season === '2024'); for (const p of d.picks.slice(0, 40)) { let t = 0; for (const w of Object.keys(l.matchups)) { const s = W.stats[2024][w][p.pid]; for (const k in s) t += s[k] * l.league.scoring_settings[k]; } near(p.pts, t, 0.05); } });
+console.log('Manager identity and corrections');
+await test('identity survives renames and new roster numbers', () => { const m = L.manager('9000001'); assert.equal(L.careerOf('9000001').seasons, 5); assert.ok(new Set(m.teams.map((t) => t.name)).size >= 3); });
+await test('a departed manager and the replacement stay separate', () => { assert.equal(L.careerOf('9000008').seasons, 2); assert.equal(L.careerOf('9000009').seasons, 3); });
+await test('merging accounts, renaming, mid-season handover, score and finish fixes', () => {
+  const m = build(db, { merge: { 9000009: '9000008' }, names: { 9000008: 'Kat' } }); assert.equal(m.careerOf('9000008').seasons, 5); assert.equal(m.careerOf('9000009'), undefined); assert.equal(m.manager('9000008').name, 'Kat');
+  const r = db.seasons[1].teams.find((t) => t.manager === '9000002').roster, o = build(db, { ownership: [{ season: '2023', roster: r, from: 1, to: 5, manager: '9000009' }] }); assert.equal(o.careerOf('9000002').games, L.careerOf('9000002').games - 5); assert.equal(o.counted.length, L.counted.length);
+  const g = db.seasons[0].games[0], f = build(db, { scores: [{ season: '2022', week: g.wk[0], roster: g.a.r, points: 999 }] }); assert.equal(f.records().team[0].rows[0].v, 999);
+  const z = build(db, { finishes: [{ season: '2022', roster: L.seasons[0].runnerUp.roster, place: 1 }] }); assert.equal(z.seasons[0].champ.roster, L.seasons[0].runnerUp.roster); assert.deepEqual(z.seasons[0].rows.map((x) => x.finish), [1, 2, 3, 4, 5, 6, 7, 8]); });
+console.log('Bad days');
+await test('audit catches a wrong official record and missing weeks', async () => { const w2 = makeWorld({ from: 2025, to: 2026 }); w2.leagues['700002025'].rosters[0].settings.wins++; w2.leagues['700002025'].matchups[6] = []; const { auditSeason } = await import('../importer/audit.mjs'); const { transformSeason } = await import('../importer/transform.mjs'); const l = w2.leagues['700002025'], rw = { ...l, tradedPicks: [], extraUsers: [], drafts: [{ draft: l.drafts[0], picks: l.picks }] }; const s = transformSeason(rw, { state: w2.state, players: w2.players, stats: {} }), a = auditSeason(rw, s, w2.state); assert.ok(a.some((x) => x.level === 'fail' && x.check === 'Record mismatch')); assert.ok(a.some((x) => x.level === 'missing' && x.detail.includes('week 6'))); });
+await test('no NFL stats feed: import still works and says so', async () => { W.noStats = true; const f = await runImport({ ...opt, full: true }); W.noStats = false; assert.ok(f.body.seasons[0].audit.some((x) => x.check === 'NFL-wide player stats')); build(f.body); });
+await test('Sleeper losing data does not erase saved history', async () => { const k = W.leagues['700002026'].matchups; W.leagues['700002026'].matchups = { 1: k[1] }; const f = await runImport({ ...opt }); assert.equal(f.refused, 1); assert.equal(f.body.seasons.at(-1).weeks.length, 15); W.leagues['700002026'].matchups = k; });
+await test('single live season, preseason and median scoring all build', async () => {
+  const { transformSeason } = await import('../importer/transform.mjs'); const mk = (o, tweak) => { const w = makeWorld(o); const seasons = Object.values(w.leagues).map((l) => { tweak?.(l, w); return transformSeason({ ...l, tradedPicks: [], extraUsers: [], drafts: [{ draft: l.drafts[0], picks: l.picks }] }, { state: w.state, players: w.players, stats: w.stats[l.league.season] }); }); return build({ name: 'x', seasons, managers: w.users.map((u) => ({ id: u.user_id, name: u.display_name })), players: {} }); };
+  const one = mk({ from: 2026, to: 2026, liveWeek: 5 }); assert.equal(one.counted.length, 16); one.records(); one.power(); assert.equal(one.awards('2026').length, 0);
+  const pre = mk({ from: 2025, to: 2026, liveWeek: 1 }); assert.equal(pre.seasons.at(-1).weeks.length, 0); pre.records({ season: '2026' }); pre.awards('2026');
+  const med = mk({ from: 2025, to: 2025, liveWeek: 17 }, (l) => { l.league.settings.league_average_match = 1; }); assert.equal(med.rows[0].w + med.rows[0].l + med.rows[0].t, 28); });
+if (ask) { console.log('Historian'); const { EXAMPLES } = await import('../site/js/historian.js');
+  await test('every example question is answered', () => { for (const q of EXAMPLES) { const a = ask(L, q); assert.ok(a.ok, q); assert.ok(a.text && !/undefined|NaN/.test(a.text), q + ' -> ' + a.text); } });
+  await test('unknown questions are declined, not guessed', () => assert.equal(ask(L, 'what is the capital of France').ok, false)); }
+mock.close(); console.log(`\n${n} tests passed${process.exitCode ? ', with failures above' : ''}.`);

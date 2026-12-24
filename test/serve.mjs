@@ -1,0 +1,4 @@
+// Local preview: node test/serve.mjs [folder] [port]
+import http from 'node:http'; import { readFile } from 'node:fs/promises'; import { extname, join, normalize, resolve, sep } from 'node:path';
+const root = resolve(process.argv[2] ?? 'site'), port = +(process.argv[3] ?? 8080), T = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.json': 'application/json', '.txt': 'text/plain' };
+http.createServer(async (q, s) => { try { const p = join(root, normalize(decodeURIComponent(q.url.split('?')[0])).replace(/\/$/, '/index.html')); if (!p.startsWith(root + sep)) throw 0; const b = await readFile(p); s.writeHead(200, { 'content-type': T[extname(p)] ?? 'application/octet-stream' }); s.end(b); } catch { s.writeHead(404); s.end(); } }).listen(port, '127.0.0.1', () => console.log(`http://127.0.0.1:${port}`));

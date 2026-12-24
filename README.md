@@ -1,0 +1,83 @@
+# League Hall of Fame
+
+A private history and analytics site for one Sleeper league. It costs nothing to run and uses no outside code packages.
+
+## Set it up (about 10 minutes, once)
+
+1. On GitHub, create a new **public** repository with no README. Free GitHub accounts can only publish sites from public repositories. "How your league stays private" below explains why this is safe.
+2. Upload everything in this folder, including the hidden `.github` folder, to the `main` branch.
+3. Open **Settings > Secrets and variables > Actions** and add two repository secrets:
+   - `LEAGUE_ID`: your Sleeper league number
+   - `LEAGUE_PASSCODE`: the passcode members will type. Use at least four random words that aren't an inside joke.
+4. Open **Settings > Pages** and set Source to **GitHub Actions**.
+5. Open **Actions > Update league > Run workflow**.
+
+When the run turns green, your address is `https://YOUR-USERNAME.github.io/REPOSITORY-NAME/`. Send members the address and the passcode **in separate messages**.
+
+## Keep it updated
+
+- **During the season:** it updates itself every Wednesday from September to January.
+- **Any time:** Actions > Update league > Run workflow.
+- **New season:** renew the league in Sleeper as usual. The importer finds the new league by itself, so `LEAGUE_ID` never needs changing.
+- **Each September:** GitHub switches off schedules in public repositories after 60 days without activity. If the Actions page says the schedule is disabled, press Enable.
+- **After late stat corrections:** run the workflow with "Re-download every season" ticked.
+
+Seasons are stored by year and replaced, never added twice. Finished seasons are kept as they are. If Sleeper ever returns less than is already saved, the saved version stays. Every earlier version also remains in the repository's history.
+
+## Correct something
+
+On the site, open **Data > Commissioner corrections**. You can set real names, merge two accounts, record a mid-season handover, fix a score or final place, and give awards. Then download the corrections file and upload it to `site/data`, replacing the old one. Sleeper's own data is never overwritten.
+
+## How your league stays private
+
+**What happens to the data.** GitHub runs the importer on its own servers. It downloads your league, compresses it, and encrypts it with AES-256-GCM before anything is saved. The key is worked out from your passcode with 600,000 rounds of PBKDF2 and a fresh random salt. Only the scrambled result is saved. When a member types the passcode, their own browser does the unlocking. The passcode is never sent anywhere.
+
+**What a stranger can see:** the website's code, the locked files and their size, when they were updated, your GitHub username, and the repository name. Pick a repository name that doesn't identify the league.
+
+**What a stranger can't see without the passcode:** league name, manager names, team names, scores, trades, drafts, awards or your corrections.
+
+**Where the secrets live.** `LEAGUE_ID` and `LEAGUE_PASSCODE` are GitHub secrets. They are not in the code and GitHub hides them in logs. The importer's log prints counts only. Before each release, a check refuses to publish if anything unencrypted is in `site/data`.
+
+**What this does not protect against:**
+
+- *A weak passcode.* Anyone can download the locked file and guess offline for as long as they like. Random words matter.
+- *A member sharing it.* Everyone uses one passcode, so you can't tell who passed it on or remove one person without changing it.
+- *Sleeper itself.* Sleeper's API needs no login. Anyone who already has your league ID can read the same raw data from Sleeper directly. Keep the ID out of public posts.
+- *Files you export.* Downloads from the Data page are not encrypted. Never upload them to the repository.
+- *A borrowed device.* "Keep me signed in" stores the passcode in that browser. Data > Sign out removes it.
+
+Avatars load from Sleeper and fonts from Google, so those companies can see that a browser requested them, but not which site or what data.
+
+### Changing the passcode
+
+1. Copy the current passcode into a new secret named `LEAGUE_PASSCODE_OLD`.
+2. Update `LEAGUE_PASSCODE`.
+3. Run the workflow, check that the site opens, then delete `LEAGUE_PASSCODE_OLD`.
+
+Older locked versions stay in the repository's history and still open with the old passcode. If it truly leaked, make a new repository and delete the old one.
+
+## Limits in Sleeper's data
+
+- History goes back only as far as Sleeper's chain of renewed leagues.
+- Sleeper reports each team's owner at the end of the season, not mid-season handovers.
+- NFL-wide player stats come from a Sleeper feed that isn't officially documented. If it disappears, draft analysis uses only weeks a player was on a league roster, and the site says so.
+- Weekly scores appear once the NFL week is over. This is not a live scoreboard.
+
+The site's Data page lists exactly what was checked and what is missing for your league.
+
+## For maintainers
+
+| Folder | Purpose |
+|---|---|
+| `importer/sleeper.mjs` | Sleeper requests, season chain, finished-week rules |
+| `importer/transform.mjs` | Sleeper responses to one season record |
+| `importer/audit.mjs` | Independent check against Sleeper's official standings |
+| `importer/import.mjs` | Runs an import, merges with saved history, encrypts |
+| `site/js/engine.js` | Every statistic, with no display code |
+| `site/js/historian.js` | Question answering |
+| `site/js/views.js`, `data.js`, `ui.js` | Pages and charts |
+| `test/` | Simulated Sleeper league and automatic checks |
+
+`npm test` runs the checks. To preview with made-up data: `node test/demo.mjs preview`, then `node test/serve.mjs preview`, passcode `demo league passcode`.
+
+To add another platform or sport, write a new client and transform that produce the same season record. The rest of the site only reads that record.

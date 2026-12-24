@@ -1,0 +1,74 @@
+name: Update league
+
+on:
+  schedule:
+    - cron: "23 14 * 9-12,1 3"   # Wednesdays, September to January
+  workflow_dispatch:
+    inputs:
+      full:
+        description: "Re-download every season from Sleeper"
+        type: boolean
+        default: false
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: league
+  cancel-in-progress: false
+
+jobs:
+  import:
+    if: github.event_name != 'push'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+      - name: Test the importer and statistics
+        run: node test/run.mjs
+      - name: Import from Sleeper and encrypt
+        env:
+          LEAGUE_ID: ${{ secrets.LEAGUE_ID }}
+          LEAGUE_PASSCODE: ${{ secrets.LEAGUE_PASSCODE }}
+          LEAGUE_PASSCODE_OLD: ${{ secrets.LEAGUE_PASSCODE_OLD }}
+          FULL_REFRESH: ${{ inputs.full }}
+        run: node importer/import.mjs
+      - name: Save the encrypted files
+        run: |
+          git config user.name "league-bot"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add site/data/*.enc.json
+          git diff --cached --quiet && exit 0
+          git commit -m "Update encrypted league data"
+          git pull --rebase
+          git push
+
+  publish:
+    needs: import
+    if: always()
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deploy.outputs.page_url }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: main
+      - name: Refuse to publish anything unencrypted
+        run: node test/check-private.mjs
+      - uses: actions/configure-pages@v6
+      - uses: actions/upload-pages-artifact@v5
+        with:
+          path: site
+      - id: deploy
+        uses: actions/deploy-pages@v5

@@ -1,0 +1,7 @@
+node_modules/
+.env
+league-database.json
+sleeper-originals.json
+league-games.csv
+league-audit.csv
+*.tmp

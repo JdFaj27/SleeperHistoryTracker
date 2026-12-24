@@ -1,0 +1,12 @@
+{
+  "name": "league-hall-of-fame",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "engines": { "node": ">=20" },
+  "scripts": {
+    "import": "node importer/import.mjs",
+    "test": "node test/run.mjs",
+    "serve": "node test/serve.mjs"
+  }
+}
