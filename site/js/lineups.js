@@ -63,28 +63,47 @@ export function addLineups(L) {
   function benchDetail(season, wk, r) { const s = seasons.get(season), l = s.lineups[wk][r], b = best(s, Object.entries(l.x)), st = new Set(l.s), row = (p) => ({ pid: p, p: l.x[p] ?? 0 }); return { sit: l.s.filter((p) => !b.chosen.has(p)).map(row).sort((a, c) => a.p - c.p), start: [...b.chosen].filter((p) => !st.has(p)).map(row).sort((a, c) => c.p - a.p), exact: Math.abs(b.total - l.opt) < 0.011 }; }
 
   // ---- Trades ------------------------------------------------------------------------------------
+  // Modeled Lineup Impact is an estimate: best lineup from the real roster, minus best lineup
+  // from a comparison roster where the trade never happened. It is only worked out while every
+  // traded player is still with the team he was traded to. After that the comparison roster can
+  // no longer be rebuilt reliably, so counting stops for every side at the same week.
   const ptsAnywhere = (s, w, pid) => { for (const l of Object.values(s.lineups[w])) if (l.x[pid] !== undefined) return l.x[pid]; return null; };
+  const holder = (s, w, pid) => { const r = Object.keys(s.lineups[w]).find((k) => s.lineups[w][k].x[pid] !== undefined); return r === undefined ? null : +r; };
+
+  // The comparison roster for one team in one week. It never has more players than the real one.
+  function comparisonRoster(s, t, r, w, got, gave) {
+    const real = s.lineups[w][r].x, cf = Object.fromEntries(Object.entries(real).filter(([p]) => !got.includes(p)));
+    for (const p of gave) if (cf[p] === undefined) cf[p] = ptsAnywhere(s, w, p) ?? 0;
+    const size = Object.keys(real).length, removed = []; let extra = Object.keys(cf).length - size;
+    // Sending more players than you get back opens roster spots. Pickups made afterwards that
+    // filled an open spot (added with nobody dropped) go first, oldest first, then other pickups.
+    const adds = s.tx.filter((o) => (o.type === 'waiver' || o.type === 'free_agent') && o.at > t.at && o.wk <= w).flatMap((o) => Object.entries(o.add).filter(([, to]) => to === r).map(([pid]) => ({ pid, swap: Object.values(o.drop).includes(r) ? 1 : 0, at: o.at }))).sort((a, b) => a.swap - b.swap || a.at - b.at);
+    for (const a of adds) if (extra > 0 && cf[a.pid] !== undefined && !gave.includes(a.pid)) { delete cf[a.pid]; removed.push(a.pid); extra--; }
+    // If the spot was never filled, leave out the lowest scorer the best lineup didn't need.
+    while (extra > 0) { const need = best(s, Object.entries(cf)).chosen, out = Object.entries(cf).sort((a, b) => need.has(a[0]) - need.has(b[0]) || a[1] - b[1])[0][0]; delete cf[out]; extra--; }
+    return { cf, size, cfSize: Object.keys(cf).length, removed };
+  }
+
   function analyse(s, t) {
-    const pids = Object.keys(t.add), known = (w) => s.weeks.includes(w), moved = (w) => pids.every((p) => s.lineups[w][t.add[p]]?.x[p] !== undefined);
+    const pids = Object.keys(t.add), known = (w) => s.weeks.includes(w), intact = (w) => pids.every((p) => s.lineups[w][t.add[p]]?.x[p] !== undefined);
     // Use the trade's own week if the rosters already show it, otherwise start the week after.
-    const from = known(t.wk) && moved(t.wk) ? t.wk : t.wk + 1, after = s.weeks.filter((w) => w >= from), who = (r) => scoreRow(s, from, r)?.m ?? s.rows.find((x) => x.roster === r)?.m;
+    const from = known(t.wk) && intact(t.wk) ? t.wk : t.wk + 1, after = s.weeks.filter((w) => w >= from), who = (r) => scoreRow(s, from, r)?.m ?? s.rows.find((x) => x.roster === r)?.m;
+    const stopAt = after.find((w) => !intact(w)) ?? null, usable = pids.length ? after.filter((w) => stopAt == null || w < stopAt) : [];
+    const stop = stopAt == null ? null : { wk: stopAt, players: pids.filter((p) => s.lineups[stopAt][t.add[p]]?.x[p] === undefined).map((pid) => { const now = holder(s, stopAt, pid); return { pid, left: who(t.add[pid]), now: now == null ? null : scoreRow(s, stopAt, now)?.m ?? null }; }) };
     const rosters = [...new Set([...t.r, ...Object.values(t.add), ...Object.values(t.drop)])];
     const player = (pid) => { const wk = s.weeks.map((w) => ({ w, p: ptsAnywhere(s, w, pid) })).filter((x) => x.p != null && x.p !== 0), b = wk.filter((x) => x.w < from), a = wk.filter((x) => x.w >= from), avg = (l) => (l.length ? sum(l.map((x) => x.p)) / l.length : null); return { pid, before: avg(b), nb: b.length, after: avg(a), na: a.length }; };
     const sides = rosters.map((r) => {
-      const got = pids.filter((p) => t.add[p] === r), gave = pids.filter((p) => t.drop[p] === r), weeks = after.filter((w) => ['regular', 'playoff'].includes(scoreRow(s, w, r)?.type)); let unknown = 0;
-      const byWeek = weeks.map((w) => {
-        const x = s.lineups[w][r].x, real = best(s, Object.entries(x)).total, un = Object.entries(x).filter(([p]) => !got.includes(p));
-        for (const p of gave) if (x[p] === undefined) { const v = ptsAnywhere(s, w, p); if (v == null) unknown++; else un.push([p, v]); }
-        return { w, real, without: best(s, un).total, diff: r2(real - best(s, un).total) };
-      });
+      const got = pids.filter((p) => t.add[p] === r), gave = pids.filter((p) => t.drop[p] === r), weeks = usable.filter((w) => ['regular', 'playoff'].includes(scoreRow(s, w, r)?.type));
+      const byWeek = weeks.map((w) => { const c = comparisonRoster(s, t, r, w, got, gave), real = best(s, Object.entries(s.lineups[w][r].x)).total, without = best(s, Object.entries(c.cf)).total; return { w, real, without, diff: r2(real - without), size: c.size, cfSize: c.cfSize, removed: c.removed }; });
+      // Facts, not estimates: what the new players did for this team over the whole season.
       const starts = got.flatMap((p) => after.filter((w) => s.lineups[w][r]?.s.includes(p)).map((w) => ({ p, w, v: s.lineups[w][r].x[p] ?? 0, type: scoreRow(s, w, r)?.type }))).filter((x) => ['regular', 'playoff'].includes(x.type)), po = starts.filter((x) => x.type === 'playoff');
       const champ = s.champ?.roster === r;
-      return { r, m: who(r), got: got.map(player), gave: gave.map(player), weeks: weeks.length, byWeek, impact: r2(sum(byWeek.map((x) => x.diff))), perWeek: weeks.length ? sum(byWeek.map((x) => x.diff)) / weeks.length : 0, started: r2(sum(starts.map((x) => x.v))), starts: starts.length, title: champ && po.length ? { starts: po.length, pts: r2(sum(po.map((x) => x.v))), pids: [...new Set(po.map((x) => x.p))] } : null, unknown,
+      return { r, m: who(r), got: got.map(player), gave: gave.map(player), weeks: weeks.length, byWeek, impact: r2(sum(byWeek.map((x) => x.diff))), perWeek: weeks.length ? sum(byWeek.map((x) => x.diff)) / weeks.length : 0, started: r2(sum(starts.map((x) => x.v))), starts: starts.length, title: champ && po.length ? { starts: po.length, pts: r2(sum(po.map((x) => x.v))), pids: [...new Set(po.map((x) => x.p))] } : null, removed: [...new Set(byWeek.flatMap((x) => x.removed))],
         picksIn: (t.picks ?? []).filter((p) => p.to === r), picksOut: (t.picks ?? []).filter((p) => p.from === r), faabIn: sum((t.faab ?? []).filter((f) => f.to === r).map((f) => f.amt)), faabOut: sum((t.faab ?? []).filter((f) => f.from === r).map((f) => f.amt)) };
     });
     const extras = !!(t.picks?.length || t.faab?.length), order = [...sides].sort((a, b) => b.perWeek - a.perWeek), weeks = Math.max(0, ...sides.map((x) => x.weeks)), gap = order.length > 1 ? order[0].perWeek - order[1].perWeek : 0;
-    const verdict = !after.length || !pids.length ? 'pending' : weeks < TRADE_RULES.minWeeks ? 'early' : gap >= TRADE_RULES.edge && order[0].perWeek > 0 ? 'winner' : order[0].perWeek - order.at(-1).perWeek >= TRADE_RULES.edge && order[0].perWeek <= 0 ? 'hurt' : order.every((x) => x.perWeek >= TRADE_RULES.edge) ? 'both' : 'even';
-    return { id: `${s.season}-${t.id}`, season: s.season, wk: t.wk, from, at: t.at, sides, extras, verdict, winner: verdict === 'winner' ? order[0].r : null, gap, weeks, live: !s.complete, size: sum(sides.map((x) => x.got.length)), stake: r2(sum(sides.map((x) => Math.abs(x.impact)))) };
+    const verdict = !pids.length ? 'unmeasured' : !after.length ? (s.complete ? 'unmeasured' : 'pending') : !weeks ? 'unmeasured' : weeks < TRADE_RULES.minWeeks ? (stop || s.complete ? 'short' : 'pending') : gap >= TRADE_RULES.edge && order[0].perWeek > 0 ? 'winner' : order[0].perWeek - order.at(-1).perWeek >= TRADE_RULES.edge && order[0].perWeek <= 0 ? 'hurt' : order.every((x) => x.perWeek >= TRADE_RULES.edge) ? 'both' : 'even';
+    return { id: `${s.season}-${t.id}`, season: s.season, wk: t.wk, from, at: t.at, sides, extras, verdict, players: pids.length, winner: verdict === 'winner' ? order[0].r : null, gap, weeks, last: usable.length ? usable.at(-1) : null, stop, live: !s.complete && !stop, size: sum(sides.map((x) => x.got.length)) };
   }
   let tradeMemo = null;
   const trades = () => (tradeMemo ??= L.seasons.flatMap((s) => s.tx.filter((t) => t.type === 'trade').map((t) => analyse(s, t))).sort((a, b) => b.season - a.season || b.wk - a.wk || b.at - a.at));

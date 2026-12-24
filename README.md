@@ -45,7 +45,7 @@ On the site, open **Data > Commissioner corrections**. You can set real names, m
 - *A weak passcode.* Anyone can download the locked file and guess offline for as long as they like. Random words matter.
 - *A member sharing it.* Everyone uses one passcode, so you can't tell who passed it on or remove one person without changing it.
 - *Sleeper itself.* Sleeper's API needs no login. Anyone who has your league ID can read the same raw data from Sleeper directly. It can also list a user's leagues from their Sleeper username, so anyone who knows or guesses a member's username can find the league ID. Encryption here can't change that. Keep the ID out of public posts, and avoid using the same username on GitHub and Sleeper.
-- *Trading card images.* A saved card is an ordinary picture showing a manager's name, team and stats. The league's name isn't on it.
+- *Trading card images.* A saved card is an ordinary picture showing one manager's name, team and stats. It leaves out the league's name and every other manager's name.
 - *Files you export.* Downloads from the Data page are not encrypted. Never upload them to the repository. The safety check stops them being published on the site, but files you upload to GitHub by hand are public as soon as they arrive.
 - *A shared device.* The site never saves the passcode, but the browser may offer to. Decline on a device other people use, and close the page when you finish.
 - *Your GitHub account.* Anyone who can edit the repository could change the site to capture passcodes. Turn on two-factor authentication.
