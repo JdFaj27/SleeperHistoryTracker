@@ -15,7 +15,7 @@ export const LEVELS = [
   { min: 0, label: 'Provisional', note: 'No finished season yet.' }];
 export const evidence = (finished) => LEVELS.find((l) => finished >= l.min);
 
-export const LEGACY_RULES = { priorGames: 14, priorSeasons: 1, titles: 1, bestRecord: 1.5, scoringTitle: 1.5, runnerUp: 1, bonusCap: 10, stage: { missed: 0, playoffs: 35, final: 65, title: 100 },
+export const LEGACY_RULES = { priorGames: 14, priorSeasons: 1, titles: 1, bestRecord: 1.5, scoringTitle: 1.5, runnerUp: 0.5, bonusCap: 10, stage: { missed: 0, playoffs: 35, final: 65, title: 100 },
   weights: { winning: 0.4, scoring: 0.4, seasons: 0.2 } };
 export const LUCK_RULES = { close: 10, unusual: 5 };
 export const PLAYER_RULES = { steadyStarts: 8, burstStarts: 6 };
