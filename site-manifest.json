@@ -1,9 +1,9 @@
 {
   "note": "Approved website code. After an intended change run: npm run seal",
   "files": {
-    "css/app.css": "79c90f0f0c35a5e213c8d800d0d7a5ec04de09b8a6834e52ea4566f7f3dcac41",
+    "css/app.css": "cf6aa5e237a7982af63f82492e59261fc38b5e2cdd13b72812b1415e3333870c",
     "index.html": "045cd6c8b09f164dd4d0ad0f6acb2ab79b248be8934b9cf7f0bffe3326147f03",
-    "js/app.js": "5fc348e564a301a5b65567b24d66e2cf495a9d241afe5311da16a1dcea69ed70",
+    "js/app.js": "24e1ea792f35027a4263ae967d1c6c9c597dd23ccec54a62beeef4add9e47989",
     "js/awards.js": "b4415c1657b412099e41e2360d767d74db52137717fde876cccded8e32378b2c",
     "js/boards.js": "f489651fc421966d09490fbc5ad6490d862b734325e50f0489214a7acc55bc5e",
     "js/cards.js": "b7c179c802cd3bc325645968c908891c2dee866ca55092a1f8a116c7d699f0e0",
@@ -17,16 +17,18 @@
     "js/lineups.js": "dbf683e1dc7ce844491136ca9cc62a0e2531b11d8467e3028a61bcf827ab1749",
     "js/mock-engine.js": "4254a00730752cedd7025636f3a34cb23f64aee42c7d4329811f21081df5321e",
     "js/player-careers.js": "5a0923a2ee4fe5ffb2570222a21efe86c655f14baf5ab8d63d2c9f75f3234bb5",
+    "js/power.js": "fefb0b472d29282f35f871b7b208972ea5bba9702ce56a8fcafc68976303d9b1",
     "js/prospects.js": "f8a3e0bc9e542c061125bcc0e3f7c79c46e564790068245fe4343b3d2fc49f6b",
     "js/rookie-board.js": "f1f219999223d898a111c350f7e69f78903f1f68093594750d5b705c072bd8a4",
     "js/rookie-sources.js": "7c0458348f2238f389dd5388f85c01835fd14b2b03373937cea25ec269e75eb5",
     "js/sample-rookies.js": "98fd93437ee7d18ea5858aca0f89bf6d7c59c48b0a9ee192709aa23cdd21332b",
     "js/ui.js": "e58bd02074c8d81377db7af99f59e88b14e93aa4915e3c1e43c6383aa4abc39f",
     "js/views-careers.js": "3e01463eea469fc24974354dd40f15c6b131d3b488083d516c1787eee900741a",
-    "js/views-draft.js": "7ccf06fb8603e354909dc06eaca144b148795891f331f28dfaf8e11827d580b8",
+    "js/views-draft.js": "0935b6b0ffe53fde5ac8b68719bea3f8102145619f48decc23b025a48f6e4315",
     "js/views-lineups.js": "d57230a50952ec57b23623a353da8749f80fc533ce6625fa89c6c9911f538523",
     "js/views-news.js": "7c3b59c34da7483f8053c7bc2f91daf4aad759c324b72607a65533398328951a",
     "js/views-player-careers.js": "da3e20358b1d99bcce42711a6fd12cf91f663423271b6c50cbce4754f4da275e",
+    "js/views-power.js": "4dcf049a989cb58dabcad8a346016a06ae3614f41a05691985091eb616a1131e",
     "js/views.js": "4bf770378fa9f8d39fbe7b25c3445c79963ce6d90154d26ba9403a1d9ba836e0",
     "robots.txt": "331ea9090db0c9f6f597bd9840fd5b171830f6e0b3ba1cb24dfa91f0c95aedc1"
   }

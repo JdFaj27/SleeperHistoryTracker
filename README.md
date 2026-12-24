@@ -131,6 +131,23 @@ Rings are stored in a shared award format (`site/js/awards.js`) that later award
 - **NFL games played:** a score other than zero proves a player took the field. A zero stays unknown.
 - **Offseason moves:** the import doesn't run from February to August, and a finished season is reused as saved. A change of team without a transaction is shown as exactly that.
 
+## Power Rankings
+
+**League > Power rankings** answers three separate questions about each team. It uses the saved scores (already in your league's scoring), current rosters, lineup rules and pick owners. It needs no import change.
+
+- **Current strength:** the best legal lineup the roster could start today, in points a week. Injured reserve and taxi players are left out.
+- **Long-term value:** half player scoring above a free pickup, bench included, and half draft picks.
+- **Overall dynasty:** half of each.
+- **Contender, middle or rebuilding:** current strength compared with this league. It describes the roster, not the manager's plans.
+- **Likely range:** each rank is redone 300 times with the weeks drawn again and the model's choices changed. Wide ranges mean teams are close.
+
+**Limits:** player ages aren't saved, so older and younger rosters look the same. Nothing is projected. Newly drafted rookies count for nothing until they score. Pick values fall 10% per pick and 15% per year, which are judgment calls kept in `MODEL` in `site/js/power.js`.
+
+| File | What it does |
+| --- | --- |
+| `site/js/power.js` | The model. Knows nothing about one league |
+| `site/js/views-power.js` | Reads the league for the model, and explains the results |
+
 ## Draft Center
 
 **Moves > Draft Center** runs mock drafts for the three-round rookie draft. Mocks are made in your browser, kept in memory only and never saved as league history.

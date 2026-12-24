@@ -24,9 +24,9 @@ export function draftStore(app, news, readings = [SAMPLE_READING], players = SAM
     if (archive === undefined) { if (!busy) { busy = true; const opened = news?.load?.();
       // This may be the first time the Newsroom's files are opened. If someone moves to a
       // Newsroom page before they finish, that page is waiting for this load, so redraw it.
-      opened?.then(() => { if (/^#\/(news|archive|desk)(\/|$)/.test(location.hash)) redraw(); }); Promise.allSettled([app.archive(), opened]).then(([a]) => { archive = a.status === 'fulfilled' ? a.value : null; busy = false; if (/^#\/draft(\/|$)/.test(location.hash)) redraw(); }); } return null; }
+      opened?.then(() => { if (/^#\/(news|archive|desk)(\/|$)/.test(location.hash)) redraw(); }); Promise.allSettled([app.archive(), opened]).then(([a]) => { archive = a.status === 'fulfilled' ? a.value : null; busy = false; if (/^#\/(draft|power)(\/|$)/.test(location.hash)) redraw(); }); } return null; }
     if (of !== app.L) { of = app.L; const L = app.L, last = Object.keys(archive?.seasons ?? {}).sort().reverse().find((y) => archive.seasons[y]?.rosters?.some((r) => r.players?.length)), done = [...L.seasons].reverse().find((s) => s.weeks.length)?.season;
-      const set = [...L.db.seasons].reverse().find((s) => s.settings?.positions?.length)?.settings.positions ?? [], twoQb = isTwoQb(set); D = { order: projectedOrder(L, (news?.index?.decisions ?? []).filter((d) => d.season === done).at(-1) ?? null), owners: pickOwners(L), needs: teamNeeds(L, last ? archive.seasons[last] : null, POS), class: blend(players, readings, { twoQb }), twoQb };
+      const set = [...L.db.seasons].reverse().find((s) => s.settings?.positions?.length)?.settings.positions ?? [], twoQb = isTwoQb(set); D = { raw: last ? archive.seasons[last] : null, order: projectedOrder(L, (news?.index?.decisions ?? []).filter((d) => d.season === done).at(-1) ?? null), owners: pickOwners(L), needs: teamNeeds(L, last ? archive.seasons[last] : null, POS), class: blend(players, readings, { twoQb }), twoQb };
       const m = new Map(), now = currentLeague(L); for (const s of L.seasons) for (const x of s.rows) m.set(x.roster, x.m); setClass(); D.who = (r) => now?.who(r) ?? m.get(r); S.sim = null; }
     return D;
   };
