@@ -79,7 +79,9 @@ Originals are written once to `newsroom/originals` and never edited. Corrections
 
 Linear, three rounds, the same order in each. Slots 1 to 4 are the non-playoff teams, worst first, by record, then points for, then head-to-head. Slot 5 is the lower-seeded semifinal loser, 6 the higher-seeded one, 7 the runner-up and 8 the champion. Consolation and third-place games never count.
 
-Three or more tied teams are ordered only where every reading of the head-to-head results agrees. Anything else, and any difference from Sleeper's own standings, waits for the commissioner on the Newsroom desk page.
+Three or more tied teams are ordered only where every reading of the head-to-head results agrees. Anything else waits for the commissioner on the Newsroom desk page, as does a record or points total that differs from Sleeper's own.
+
+**Points against is never used.** Sleeper breaks ties with it, but it can't decide a place or trigger a review here. If Sleeper seeded two level teams differently for the playoffs, the games stand as played and head-to-head still ranks the two teams.
 
 The desk page shows nothing about the order until the season is complete.
 

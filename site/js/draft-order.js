@@ -4,6 +4,7 @@
 //
 // League rules
 //   Standings: 1. win-loss record  2. points for  3. head-to-head
+//   Points against is never read: it can't decide a place or send one for review.
 //   Slots 1-4: non-playoff teams, worst regular season first
 //   Slot 5: lower-seeded semifinal loser   Slot 6: higher-seeded semifinal loser
 //   Slot 7: runner-up                      Slot 8: champion
@@ -57,7 +58,7 @@ const placeIn = (groups, r) => groups.find((g) => g.teams.includes(r));
 // Reads one built season. Returns eight slots; an unsettled slot lists its possible teams.
 export function draftOrder(L, season, decision = null) {
   const s = L.seasons.find((x) => x.season === String(season)); if (!s) return null;
-  const teams = s.rows.map((x) => ({ r: x.roster, w: x.w, l: x.l, t: x.t, pf: x.pf, pa: x.pa, off: x.official, div: s.teams.find((t) => t.roster === x.roster)?.division ?? null }));
+  const teams = s.rows.map((x) => ({ r: x.roster, w: x.w, l: x.l, t: x.t, pf: x.pf, off: x.official, div: s.teams.find((t) => t.roster === x.roster)?.division ?? null }));
   const games = L.games.filter((g) => g.season === s.season && g.type === 'regular').map((g) => ({ a: g.a.r, b: g.b.r, w: g.tie ? null : g.w === g.a.m ? g.a.r : g.b.r }));
   const notes = [], slots = Array.from({ length: 8 }, (_, i) => ({ slot: i + 1, r: null, options: [], why: '' }));
   const res = { season: s.season, slots, notes, status: 'pending', for: String(+s.season + 1) };
@@ -74,8 +75,9 @@ export function draftOrder(L, season, decision = null) {
   const out = standings(teams.filter((t) => !inPlay.includes(t.r)), games).reverse(); let at = 0;
   for (const g of out) { const idx = g.teams.map(() => at++); if (g.teams.length === 1) set(idx[0], g.teams[0]); else open(idx, g.teams, `Tied on record and points. ${g.why}`); }
 
-  // Where Sleeper's own standings would order two teams differently, nothing is assumed.
-  const sleeper = (a, b) => share(b.off) - share(a.off) || cents(b.off.pf) - cents(a.off.pf) || cents(b.off.pa) - cents(a.off.pa), T = (r) => teams.find((t) => t.r === r);
+  // Where Sleeper's own record or points would order two teams differently, the results
+  // themselves are in doubt, so nothing is assumed. Level teams are left to head-to-head.
+  const sleeper = (a, b) => share(b.off) - share(a.off) || cents(b.off.pf) - cents(a.off.pf), T = (r) => teams.find((t) => t.r === r);
   const clash = (a, b) => { const mine = placeIn(table, a).from - placeIn(table, b).from, theirs = sleeper(T(a), T(b)); return mine !== 0 && theirs !== 0 && Math.sign(mine) !== Math.sign(theirs); };
   for (let i = 0; i < 3; i++) for (let j = i + 1; j < 4; j++) if (slots[i].r && slots[j].r && clash(slots[i].r, slots[j].r)) { const span = slots.slice(i, j + 1).filter((x) => x.r).map((x) => x.slot - 1), who = span.map((k) => slots[k].r); open(span, who, 'Your tiebreakers and Sleeper’s standings disagree.'); }
 
@@ -84,7 +86,11 @@ export function draftOrder(L, season, decision = null) {
   const order = table.flatMap((g) => g.teams), lead = divs.length > 1 ? divs.map((d) => order.find((r) => T(r).div === d)) : [];
   seeds.push(...order.filter((r) => lead.includes(r)), ...order.filter((r) => !lead.includes(r))); const top = seeds.slice(0, 4);
   const pair = (a, b) => semis.some((g) => [g.t1, g.t2].includes(a) && [g.t1, g.t2].includes(b));
-  const seeded = top.every((r) => inPlay.includes(r)) && pair(top[0], top[3]) && pair(top[1], top[2]);
+  // Sleeper may have seeded teams level on record and points its own way. Pairings that fit
+  // some order of the level teams are fine, and head-to-head still ranks them here.
+  const cmp = (a, b) => share(T(b)) - share(T(a)) || cents(T(b).pf) - cents(T(a).pf), may = (r, seed) => seed > teams.filter((t) => cmp(t.r, r) < 0).length && seed <= teams.filter((t) => cmp(t.r, r) <= 0).length;
+  const level = () => inPlay.some((a) => inPlay.some((b) => a !== b && may(a, 1) && may(b, 2) && inPlay.some((c) => ![a, b].includes(c) && may(c, 3) && inPlay.some((d) => ![a, b, c].includes(d) && may(d, 4) && pair(a, d) && pair(b, c)))));
+  const seeded = (top.every((r) => inPlay.includes(r)) && pair(top[0], top[3]) && pair(top[1], top[2])) || (!lead.length && level());
   if (!seeded) notes.push('The playoff pairings do not match the standings, so the seeds need checking.');
   const done = semis.every((g) => g.w != null && g.l != null);
   if (done) {
