@@ -24,6 +24,17 @@ When the run turns green, your address is `https://YOUR-USERNAME.github.io/REPOS
 
 Seasons are stored by year and replaced, never added twice. Finished seasons are kept as they are. If Sleeper ever returns less than is already saved, the saved version stays. Every earlier version also remains in the repository's history.
 
+## Try a branch with your real league before merging
+
+Every branch carries the same locked league files as the live site, so you can open one on your own computer. Nothing is published, and nothing is downloaded from Sleeper.
+
+1. On GitHub, switch to the branch, then choose **Code > Download ZIP** and unzip it.
+2. Open a terminal in that folder and run `node test/serve.mjs`. It needs Node 20 or later.
+3. Open `http://127.0.0.1:8080` and enter the league passcode. The league is unlocked only in your browser.
+4. Press Ctrl+C in the terminal when you're done, and delete the folder.
+
+Known improvements waiting for approval are in [FOLLOW-UPS.md](FOLLOW-UPS.md).
+
 ## The Newsroom
 
 A private league newspaper. By default it runs only when someone presses **Actions > Newsroom > Run workflow**. A daily check is prepared but switched off.
@@ -68,7 +79,9 @@ Originals are written once to `newsroom/originals` and never edited. Corrections
 
 Linear, three rounds, the same order in each. Slots 1 to 4 are the non-playoff teams, worst first, by record, then points for, then head-to-head. Slot 5 is the lower-seeded semifinal loser, 6 the higher-seeded one, 7 the runner-up and 8 the champion. Consolation and third-place games never count.
 
-Three or more tied teams are ordered only where every reading of the head-to-head results agrees. Anything else, and any difference from Sleeper's own standings, waits for the commissioner on the Newsroom desk page.
+Three or more tied teams are ordered only where every reading of the head-to-head results agrees. Anything else waits for the commissioner on the Newsroom desk page, as does a record or points total that differs from Sleeper's own.
+
+**Points against is never used.** Sleeper breaks ties with it, but it can't decide a place or trigger a review here. If Sleeper seeded two level teams differently for the playoffs, the games stand as played and head-to-head still ranks the two teams.
 
 The desk page shows nothing about the order until the season is complete.
 
@@ -130,6 +143,67 @@ Rings are stored in a shared award format (`site/js/awards.js`) that later award
 - **Past injured-reserve and taxi weeks:** Sleeper only shows current ones. If its weekly rosters turn out to leave those players out, the page says so and marks weeks rostered as minimums.
 - **NFL games played:** a score other than zero proves a player took the field. A zero stays unknown.
 - **Offseason moves:** the import doesn't run from February to August, and a finished season is reused as saved. A change of team without a transaction is shown as exactly that.
+
+## Power Rankings
+
+**League > Power rankings** answers three separate questions about each team. It uses the saved scores (already in your league's scoring), current rosters, lineup rules and pick owners. It needs no import change.
+
+- **Current strength:** the best legal lineup the roster could start today, in points a week. Injured reserve and taxi players are left out.
+- **Long-term value:** half player scoring above a free pickup, bench included, and half draft picks.
+- **Overall dynasty:** half of each.
+- **Contender, middle or rebuilding:** current strength compared with this league. It describes the roster, not the manager's plans.
+- **Games counted:** regular season and championship bracket only, the same rule as Player Careers. Consolation and third-place games are left out of player scoring, the free-pickup baseline and the Draft Center's team needs. `test/strength.mjs` proves changing those scores changes nothing.
+- **Power ranking range:** each rank is redone 300 times with the weeks drawn again and the model's choices changed. Wide ranges mean teams are close. It isn't a season finish.
+- **Season finish:** a separate line, read from the draft order (slot 8 is the champion, slot 1 is last), so it always matches the Draft Center. Settled places are exact, and finalists show "1st or 2nd". Before the regular season and bracket are set it says "Not decided yet", because the remaining schedule isn't saved. A tie the league's rules can't settle is marked for commissioner review. It isn't an input to the rankings. The one existing link is that next year's pick values use the draft order, so the final can move the finalists' pick value slightly.
+- **3rd and 4th:** the two semifinal losers in playoff seed order: record, points for, then head-to-head. The third-place game never counts.
+
+**Limits:** player ages aren't saved, so older and younger rosters look the same. Nothing is projected. Newly drafted rookies count for nothing until they score. Pick values fall 10% per pick and 15% per year, which are judgment calls kept in `MODEL` in `site/js/power.js`.
+
+| File | What it does |
+| --- | --- |
+| `site/js/power.js` | The model. Knows nothing about one league |
+| `site/js/strength.js` | Which scores count, and the free-pickup baseline |
+| `site/js/views-power.js` | Reads the league for the model, and explains the results |
+
+## Draft Center
+
+**Moves > Draft Center** runs mock drafts for the three-round rookie draft. Mocks are made in your browser, kept in memory only and never saved as league history.
+
+**The rookies are real 2027 prospects, kept by hand.** No outside service is contacted. The made-up class is used only in tests.
+
+### The rookie database
+
+| File | What it holds |
+| --- | --- |
+| `site/js/prospects.js` | Facts: permanent ID, name, position, college, class, dated draft status, honors, sources |
+| `site/js/boards.js` | Opinions: every published ranking version, oldest first |
+| `site/js/rookie-board.js` | The board format, checks, comparisons and the starter formula |
+
+- **Updating rankings:** in **Rookie rankings**, choose **Make your own order**, move players, then **Download this board**. Add the result to `boards.js` as a new version with a new date, and add its fingerprint to `test/rookie-board.mjs`. Never edit an old version: a test fails if one changes.
+- **Updating a player:** add a new dated line to his `status`. Set it to `returning` and he leaves the mocks but keeps his history.
+- **Three separate opinions:** talent rank, fantasy rank (one for one-quarterback leagues, one for two) and projected NFL range.
+- **Other managers:** every board records whose it is, so a manager's own board uses the same format. Saving one for everybody needs somewhere to store it, which isn't built.
+- **Where facts may come from:** Wikipedia (CC BY-SA 4.0, credited on the page), schools, awards and single facts from news reports. Don't copy another site's rankings, grades or tables.
+- **These files are public.** Anyone who finds this repository can read them. Never put league information in them.
+
+- **Live mock draft:** draft for one or more teams while the model picks for the rest.
+- **Randomized mocks:** every mock has a code, such as `481203-15.10.50-6B4C6`. It holds the mock number, the settings and a short check on the players and order. Opening the code rebuilds the same mock.
+- **Simulation results:** 10 to 10,000 mocks, with 1,000 as the default.
+- **Draft pick tracker:** the next order and three years of pick owners. Each slot is marked **Confirmed**, **Set by results**, **Projected** or **Needs a decision**. When only the championship game is left, slots 7 and 8 read "Loser" and "Winner of the championship game" with no percentages. Mocks still assume the likelier winner. The Newsroom keeps its own rule and still hides an unfinished order.
+- **Historical results:** rookie drafts from 2027 on. The 2026 draft was the startup draft and isn't counted.
+
+**How the model picks:** each player has a value from 0 to 100. Team need and scarcity add a limited number of points, so need can swap similar players but can't lift one past a clearly better player.
+
+Pick owners are only as current as the last import, and no import is scheduled from February to August. Once the league is renewed in Sleeper, pick owners, rosters and team needs come from the new season as soon as an import includes it, even before its first game. The new third year of picks appears after that year's rookie draft, or sooner if one of those picks is traded.
+
+A live mock keeps the settings it started with. Choose **Start over** to use new ones.
+
+| File | What it does |
+|---|---|
+| `site/js/mock-engine.js` | The mock engine. It knows nothing about this league |
+| `site/js/draft-rules.js` | This league's order, picks and team needs, handed to the engine |
+| `site/js/rookie-sources.js` | Optional ranking sources and their credit links |
+| `site/js/sample-rookies.js` | The made-up class |
 
 ## Correct something
 
@@ -199,10 +273,10 @@ The site's Data page lists exactly what was checked and what is missing for your
 | `importer/safe-error.mjs` | Keeps private details out of public logs |
 | `test/` | Simulated Sleeper league, automatic checks and the publishing safety check |
 
-`npm test` runs the checks, including `test/careers.mjs` and `test/newsroom.mjs`. They include `test/baseline.json`, fingerprints of every original statistic, so an accidental change to an existing number fails. After an intended change to anything in `site` other than its data files, run `npm run seal` and commit `site-manifest.json`, or publishing will stop.
+`npm test` runs the checks, including `test/careers.mjs`, `test/draft-center.mjs` and `test/newsroom.mjs`. They include `test/baseline.json`, fingerprints of every original statistic, so an accidental change to an existing number fails. After an intended change to anything in `site` other than its data files, run `npm run seal` and commit `site-manifest.json`, or publishing will stop.
 
 GitHub Actions are pinned to exact commits and Node to an exact version. There are no other packages. To upgrade an action, replace its commit and the version beside it.
 
- To preview with made-up data: `node test/demo.mjs preview`, then `node test/serve.mjs preview`, passcode `demo league passcode`. `node test/demo-careers.mjs preview` does the same with a made-up dynasty league.
+ To preview with made-up data: `node test/demo.mjs preview`, then `node test/serve.mjs preview`, passcode `demo league passcode`. `node test/demo-careers.mjs preview` does the same with a made-up dynasty league. `node test/demo-draft.mjs preview` adds traded picks for the Draft Center.
 
 To add another platform or sport, write a new client and transform that produce the same season record. The rest of the site only reads that record.

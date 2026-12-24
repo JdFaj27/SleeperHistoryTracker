@@ -7,6 +7,10 @@ import * as V from './views.js';
 import * as C from './views-careers.js';
 import * as P2 from './views-lineups.js';
 import { dataView } from './data.js';
+import { draftStore, draftView } from './views-draft.js';
+import { powerView } from './views-power.js';
+import { BOARDS } from './boards.js';
+import { PROSPECTS, SOURCES } from './prospects.js';
 import { careerStore, careersView, careerView, ringsView } from './views-player-careers.js';
 import { archiveView, deskView, newsStore, newsView } from './views-news.js';
 
@@ -24,10 +28,10 @@ async function file(name) {
   if (r.status === 404) return null; if (!r.ok) throw new Error('The league file could not be loaded. Check your connection and reload the page.');
   return r.json();
 }
-const news = newsStore(() => app.passcode), careers = careerStore(app);
-const MENU = [['news', 'News'], ['League', [['managers', 'Managers'], ['seasons', 'Seasons'], ['rivalries', 'Rivalries'], ['hall', 'Hall of Fame'], ['finals', 'Finals MVPs'], ['cards', 'Trading cards']]], ['Stats', [['records', 'Record book'], ['legacy', 'Legacy Score'], ['luck', 'Luck Index'], ['players', 'Greatest players'], ['careers', 'Player careers'], ['rings', 'Rings'], ['analytics', 'Analytics']]], ['Moves', [['drafts', 'Drafts'], ['trades', 'Trades'], ['bench', 'Bench shame']]], ['ask', 'Ask'], ['data', 'Data']];
+const news = newsStore(() => app.passcode), careers = careerStore(app), mocks = draftStore(app, news, [], [], { prospects: PROSPECTS, boards: BOARDS, sources: SOURCES });
+const MENU = [['news', 'News'], ['League', [['power', 'Power rankings'], ['managers', 'Managers'], ['seasons', 'Seasons'], ['rivalries', 'Rivalries'], ['hall', 'Hall of Fame'], ['finals', 'Finals MVPs'], ['cards', 'Trading cards']]], ['Stats', [['records', 'Record book'], ['legacy', 'Legacy Score'], ['luck', 'Luck Index'], ['players', 'Greatest players'], ['careers', 'Player careers'], ['rings', 'Rings'], ['analytics', 'Analytics']]], ['Moves', [['draft', 'Draft Center'], ['drafts', 'Drafts'], ['trades', 'Trades'], ['bench', 'Bench shame']]], ['ask', 'Ask'], ['data', 'Data']];
 const link = ([r, t]) => `<a href="#/${r}" data-r="${r}">${t}</a>`;
-const ROUTES = { '': V.home, managers: V.managers, manager: V.manager, rivalries: V.rivalries, rivalry: V.rivalry, records: V.records, seasons: V.seasons, season: V.season, drafts: V.drafts, hall: V.hall, legacy: C.legacyView, luck: C.luckView, finals: C.finalsView, players: (L, _a, _b, redraw) => C.playersView(L, careers, redraw), player: (L, a, _b, redraw) => C.playerView(L, a, careers, redraw), careers: (L, _a, _b, redraw) => careersView(L, careers, redraw), career: (L, a, _b, redraw) => careerView(L, careers, a, redraw), rings: (L, a, _b, redraw) => ringsView(L, careers, a, redraw), bench: P2.benchView, trades: P2.tradesView, cards: P2.cardsView, card: P2.cardView, analytics: V.analytics, ask: V.askView, news: (L, a, _b, redraw) => newsView(L, news, a, redraw), archive: (L, _a, _b, redraw) => archiveView(L, news, redraw), desk: (L, _a, _b, redraw) => deskView(L, news, app, redraw), data: (L, _a, _b, redraw) => dataView(L, app, redraw) };
+const ROUTES = { '': V.home, managers: V.managers, manager: V.manager, rivalries: V.rivalries, rivalry: V.rivalry, records: V.records, seasons: V.seasons, season: V.season, drafts: V.drafts, hall: V.hall, legacy: C.legacyView, luck: C.luckView, finals: C.finalsView, players: (L, _a, _b, redraw) => C.playersView(L, careers, redraw), player: (L, a, _b, redraw) => C.playerView(L, a, careers, redraw), careers: (L, _a, _b, redraw) => careersView(L, careers, redraw), career: (L, a, _b, redraw) => careerView(L, careers, a, redraw), rings: (L, a, _b, redraw) => ringsView(L, careers, a, redraw), draft: (L, a, b, redraw) => draftView(L, mocks, a, b, redraw), power: (L, a, _b, redraw) => powerView(L, mocks, a, redraw), bench: P2.benchView, trades: P2.tradesView, cards: P2.cardsView, card: P2.cardView, analytics: V.analytics, ask: V.askView, news: (L, a, _b, redraw) => newsView(L, news, a, redraw), archive: (L, _a, _b, redraw) => archiveView(L, news, redraw), desk: (L, _a, _b, redraw) => deskView(L, news, app, redraw), data: (L, _a, _b, redraw) => dataView(L, app, redraw) };
 const PARENT = { manager: 'managers', rivalry: 'rivalries', season: 'seasons', player: 'players', career: 'careers', card: 'cards', archive: 'news', desk: 'news' };
 
 function render(keep) {
