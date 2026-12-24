@@ -15,7 +15,7 @@ export const LEVELS = [
   { min: 0, label: 'Provisional', note: 'No finished season yet.' }];
 export const evidence = (finished) => LEVELS.find((l) => finished >= l.min);
 
-export const LEGACY_RULES = { priorGames: 14, priorSeasons: 1, titles: 3, bestRecord: 1.5, scoringTitle: 1.5, runnerUp: 1, bonusCap: 10, stage: { missed: 0, playoffs: 35, final: 65, title: 100 },
+export const LEGACY_RULES = { priorGames: 14, priorSeasons: 1, titles: 1, bestRecord: 1.5, scoringTitle: 1.5, runnerUp: 1, bonusCap: 10, stage: { missed: 0, playoffs: 35, final: 65, title: 100 },
   weights: { winning: 0.4, scoring: 0.4, seasons: 0.2 } };
 export const LUCK_RULES = { close: 10, unusual: 5 };
 export const PLAYER_RULES = { steadyStarts: 8, burstStarts: 6 };
@@ -123,12 +123,12 @@ export function extend(L) {
 
   // ---- Greatest Players -------------------------------------------------------------------------------
   const BOARDS = {
-    value: { title: 'Most valuable', unit: 'above replacement', note: 'Points from starts, minus what a replacement-level player at the position would have scored in those starts.' },
-    game: { title: 'Best single game', unit: 'points', note: 'Starts only. Points on a bench don’t count.' },
-    season: { title: 'Best season', unit: 'points started', note: 'Total points from starts in one season, for any team in the league.' },
-    steady: { title: 'Most consistent', unit: '% swing', note: `Weekly swing as a share of the player’s own average. Lower is steadier. Needs at least ${PLAYER_RULES.steadyStarts} starts and an average above replacement level.` },
-    burst: { title: 'Biggest overperformance', unit: 'above his average', note: `One start compared with the player’s average in his other starts that season. Needs at least ${PLAYER_RULES.burstStarts} starts.` },
-    titles: { title: 'Championship rosters', unit: 'titles', note: 'Titles won while on the champion’s roster in the final week, starting or not.' } };
+    value: { kind: 'Cumulative', title: 'Most valuable', unit: 'above replacement', note: 'Adds up every start, so more good starts means a higher total. Points from starts, minus what a replacement-level player at the position would have scored in those starts.' },
+    game: { kind: 'Peak', title: 'Best single game', unit: 'points', note: 'One week only. Starts only. Points on a bench don’t count.' },
+    season: { kind: 'Cumulative', title: 'Best season', unit: 'points started', note: 'Adds up a whole season, so missed starts lower the total. Points from starts in one season, for any team in the league.' },
+    steady: { kind: 'Reliability', title: 'Most consistent', unit: '% swing', note: `Weekly swing as a share of the player’s own average. Lower is steadier. Needs at least ${PLAYER_RULES.steadyStarts} starts within your filters, because a few similar scores can look steady by luck, and a total above replacement level, so steadily poor players don’t qualify.` },
+    burst: { kind: 'Peak', title: 'Biggest overperformance', unit: 'above his average', note: `One start compared with the player’s average in his other starts that season. Needs at least ${PLAYER_RULES.burstStarts} starts that season within your filters, so there are five or more others to form a fair average.` },
+    titles: { kind: 'Team success', title: 'Championship rosters', unit: 'titles', note: 'Titles won while on the champion’s roster in the final week, starting or not.' } };
   function players({ board = 'value', season = null, manager = null, position = null, name = '', type = 'all' } = {}) {
     const q = name.toLowerCase().trim();
     const fit = (x) => (!season || x.season === season) && (!manager || x.m === manager) && (!position || L.player(x.pid).p === position) && (!q || L.player(x.pid).n.toLowerCase().includes(q)) && (type === 'all' ? x.type === 'regular' || x.type === 'playoff' : x.type === type);
