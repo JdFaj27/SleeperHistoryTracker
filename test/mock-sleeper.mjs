@@ -4,7 +4,8 @@
 import http from 'node:http';
 function rng(seed) { return () => { seed |= 0; seed = (seed + 0x6d2b79f5) | 0; let t = Math.imul(seed ^ (seed >>> 15), 1 | seed); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296; }; }
 const r2 = (n) => Math.round(n * 100) / 100;
-export function makeWorld({ from = 2022, to = 2026, liveWeek = 16, seed = 7 } = {}) {
+export function makeWorld({ from = 2022, to = 2026, liveWeek = 16, seed = 7, trades = false } = {}) {
+  const T = rng(seed + 991); // separate random stream, used only for simulated trades
   const R = rng(seed), pick = (a) => a[Math.floor(R() * a.length)], norm = () => Math.sqrt(-2 * Math.log(R() || 1e-9)) * Math.cos(6.283 * R());
   const people = ['Marcus', 'Devin', 'Tyler', 'Priya', 'Sam', 'Owen', 'Luis', 'Kat', 'Jonah'].map((n, i) => ({ user_id: String(9000001 + i), display_name: n + 'FF', username: n.toLowerCase() + 'ff', avatar: null }));
   const teamNames = ['Gridiron Gang', 'Bench Warmers', 'Hail Marys', 'Two Point Perversion', 'Red Zone Rats', 'Fourth & Long', 'Sunday Scaries', 'The Audibles', 'Victory Formation', '<b>Bobby</b> "Tables" & Co'];
@@ -39,6 +40,14 @@ export function makeWorld({ from = 2022, to = 2026, liveWeek = 16, seed = 7 } = 
         rost[r] = rost[r].filter((p) => p !== out).concat(inn); free.splice(free.indexOf(inn), 1); free.push(out);
         transactions[w].push({ transaction_id: `${y}${w}1`, type: 'waiver', status: 'complete', leg: w, created: Date.UTC(y, 8, 7 * w), status_updated: Date.UTC(y, 8, 7 * w), roster_ids: [r], adds: { [inn]: r }, drops: { [out]: r }, settings: { waiver_bid: Math.floor(R() * 30) } });
         transactions[w].push({ transaction_id: `${y}${w}2`, type: 'waiver', status: 'failed', leg: w, created: 1, roster_ids: [r], adds: { x: r }, drops: null }); }
+      if (trades && w > 1 && w < 12 && w % 2 === 0) {
+        const top = (r, p) => rost[r].filter((q) => players[q].position === p).sort((a, b) => skill[b] - skill[a]), a = 1 + Math.floor(T() * 8), b = 1 + ((a + Math.floor(T() * 7)) % 8), at = Date.UTC(y, 8, 7 * w) + 5e6, id = `${y}${w}7`;
+        const go = (moves, extra = {}, status = 'complete') => { const adds = {}, drops = {}; for (const [p, from, to] of moves) { adds[p] = to; drops[p] = from; if (status === 'complete') { rost[from] = rost[from].filter((q) => q !== p); rost[to] = rost[to].concat(p); } } transactions[w].push({ transaction_id: id + status, type: 'trade', status, leg: w, created: at, status_updated: at, roster_ids: [...new Set(moves.flatMap((m) => [m[1], m[2]]))], adds, drops, settings: null, draft_picks: [], waiver_budget: [], ...extra }); };
+        if (w === 6) { const c = [1, 2, 3, 4, 5, 6, 7, 8].find((r) => r !== a && r !== b); go([[top(a, 'RB')[2], a, b], [top(b, 'WR')[2], b, c], [top(c, 'RB')[2], c, a]]); }
+        else if (w === 8) go([[top(a, 'WR')[1], a, b], [top(b, 'RB')[1], b, a]], { draft_picks: [{ season: String(y + 1), round: 2, roster_id: a, previous_owner_id: a, owner_id: b }], waiver_budget: [{ sender: b, receiver: a, amount: 12 }] });
+        else if (w === 10) go([[top(a, 'WR')[0], a, b], [top(b, 'WR')[4], b, a]], {}, 'failed');
+        else go([[top(a, 'RB')[0], a, b], [top(b, 'WR')[0], b, a], ...(w === 4 ? [[top(a, 'WR')[3], a, b], [top(b, 'RB')[3], b, a]] : [])]);
+      }
       const st = {}, pp = {};
       for (const p of Object.keys(players)) { const pts = Math.max(0, skill[p] * (1 + 0.45 * norm())); const P = players[p].position; const s = P === 'QB' ? { pass_yd: Math.round(pts * 25) } : P === 'K' ? { fgm: Math.round(pts / 3) } : P === 'DEF' ? { sack: Math.round(pts) } : { rec: Math.round(pts / 4), rec_yd: Math.round((pts - Math.round(pts / 4)) * 10) }; let v = 0; for (const k in s) v += s[k] * scoring[k]; pp[p] = r2(v); st[p] = s; }
       stats[w] = st;

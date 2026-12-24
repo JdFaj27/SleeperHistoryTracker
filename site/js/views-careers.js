@@ -11,7 +11,7 @@ const level = (l) => `<span class="lvl" data-tip="${esc(l.note)}">${l.label}</sp
 const seasonsText = (n) => `${n} season${n === 1 ? '' : 's'}`;
 
 // Shown above every career-style page until three seasons are finished.
-export const CAREER_PAGES = new Set(['', 'managers', 'manager', 'legacy', 'luck', 'rivalries', 'rivalry', 'records', 'hall', 'finals', 'players', 'player', 'drafts', 'analytics', 'ask']);
+export const CAREER_PAGES = new Set(['', 'managers', 'manager', 'legacy', 'luck', 'rivalries', 'rivalry', 'records', 'hall', 'finals', 'players', 'player', 'drafts', 'analytics', 'ask', 'bench', 'trades', 'cards', 'card']);
 export function earlyNote(L) {
   const { seasons, finished, live } = L.record; if (finished >= 3 || !seasons) return '';
   return `<p class="early"><b>Short history:</b> ${finished === 0 ? `${seasonsText(seasons)} on file, not finished yet. Read career numbers as “this season so far”, not a verdict.` : `${seasonsText(finished)} finished${live ? ' and one in progress' : ''}. One good or bad year still decides most career numbers.`}</p>`;
@@ -19,7 +19,7 @@ export function earlyNote(L) {
 
 export function legacySummary(L, id) {
   const x = L.legacyScores.find((y) => y.m === id); if (!x) return '';
-  return `<section><h2>Legacy Score</h2><p><span class="big">${f1(x.score)}</span> ${level(x.level)}. Regular season ${f1(x.regular)}, playoffs ${x.playoff == null ? 'not rated yet' : f1(x.playoff)}. <a href="#/legacy">See how it works</a></p></section>`;
+  return `<section><h2>Legacy Score</h2><p><span class="big">${f1(x.score)}</span> ${level(x.level)}. Regular season ${f1(x.regular)}, playoffs ${x.playoff == null ? 'not rated yet' : f1(x.playoff)}. <a href="#/legacy">See how it works</a>, or <a href="${url('card', id)}">see the trading card</a>.</p></section>`;
 }
 
 export function legacyView(L) {

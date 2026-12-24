@@ -8,4 +8,4 @@ await cp(site, out, { recursive: true, filter: (f) => relative(site, f).split(se
 await mkdir(`${out}/data`, { recursive: true }); await writeFile(`${out}/data/corrections.enc.json`, '{"empty":true}');
 process.env.DATA_DIR = `${out}/data`;
 const { makeWorld, startMock } = await import('./mock-sleeper.mjs'), { runImport } = await import('../importer/import.mjs');
-const w = await startMock(makeWorld(process.argv[3] ? { from: +process.argv[3] } : {})); await runImport({ leagueId: '700002026', passcode: 'demo league passcode', base: w.base, gapMs: 0 }); w.close();
+const w = await startMock(makeWorld({ trades: true, ...(process.argv[3] ? { from: +process.argv[3] } : {}) })); await runImport({ leagueId: '700002026', passcode: 'demo league passcode', base: w.base, gapMs: 0 }); w.close();

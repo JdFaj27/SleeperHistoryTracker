@@ -9,6 +9,7 @@ import { resolve } from 'node:path';
 import { makeWorld } from './mock-sleeper.mjs';
 import { transformSeason, managersFrom } from '../importer/transform.mjs';
 import { build } from '../site/js/engine.js';
+import { extend } from '../site/js/careers.js';
 
 export function worldDb(options, only) {
   const w = makeWorld(options), raws = Object.values(w.leagues).filter((l) => !only || only.includes(l.league.season)).map((l) => ({ ...l, tradedPicks: [], extraUsers: [], drafts: [{ draft: l.drafts[0], picks: l.picks }] }));
@@ -25,8 +26,14 @@ export function sections(L) {
     records: [L.records(), L.records({ type: 'regular' }), L.records({ type: 'playoff' }), ...years.map((season) => L.records({ season }))], awards: years.map((y) => L.awards(y)), drafts: L.drafts, legacyPoints: L.legacy, legends: L.legends,
     champions: L.champions.map((c) => [c.s.season, c.row.m]), finalsMvps: L.seasons.map((s) => [s.finalsMvp, s.finalsTop, s.mvp]), pickups: L.seasons.map((s) => s.pickups), managers: [...L.managers.values()] };
 }
+// Phase 1 numbers, locked when Phase 2 began.
+export function phase1(L) {
+  return { legacyScores: L.legacyScores, legacyCompare: L.legacyCompare, luck: [L.luck(), L.luckSeasons, L.luckGames()], finals: [L.finalsBoard.list.map((f) => [f.season, f.mvp, f.share, f.lead]), L.finalsBoard.players, L.finalsBoard.managers, L.finalsBoard.performances()],
+    players: Object.keys(L.BOARDS).map((board) => L.players({ board })) };
+}
+export const phase1Fingerprints = (L) => Object.fromEntries(Object.entries(phase1(L)).map(([k, v]) => [k, createHash('sha256').update(plain(v)).digest('hex').slice(0, 24)]));
 export const fingerprints = (L) => Object.fromEntries(Object.entries(sections(L)).map(([k, v]) => [k, createHash('sha256').update(plain(v)).digest('hex').slice(0, 24)]));
-export const current = () => Object.fromEntries(Object.entries(LEAGUES).map(([k, f]) => [k, fingerprints(build(f()))]));
+export const current = () => Object.fromEntries(Object.entries(LEAGUES).map(([k, f]) => [k, { ...fingerprints(build(f())), ...Object.fromEntries(Object.entries(phase1Fingerprints(extend(build(f())))).map(([a, b]) => [`phase1.${a}`, b])) }]));
 
 if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
   const file = new URL('./baseline.json', import.meta.url);

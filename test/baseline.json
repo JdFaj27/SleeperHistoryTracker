@@ -16,7 +16,12 @@
   "champions": "e96128b9f7ba93dcaa43e8b6",
   "finalsMvps": "988110f16a9b90d1d82de50c",
   "pickups": "be8a1bbaee025d5501a33340",
-  "managers": "4526104bae9464f9c1118534"
+  "managers": "4526104bae9464f9c1118534",
+  "phase1.legacyScores": "59796026ab30252a1e42f2b5",
+  "phase1.legacyCompare": "2737bd347512d0583e510d0d",
+  "phase1.luck": "821df002b5ae4e075d74cb19",
+  "phase1.finals": "5f625f8681c80326d043a9b7",
+  "phase1.players": "8e4812b4aaf18a224b7e462f"
  },
  "one season in progress": {
   "careers": "993a382286fae41d9524672b",
@@ -35,7 +40,12 @@
   "champions": "4f53cda18c2baa0c0354bb5f",
   "finalsMvps": "f48e322498a7c37627db9adf",
   "pickups": "cf1cbb66a638b4860a516671",
-  "managers": "d9dda05cb0c7f8f6af990b63"
+  "managers": "d9dda05cb0c7f8f6af990b63",
+  "phase1.legacyScores": "6bcefb51ad3b89234f692164",
+  "phase1.legacyCompare": "e9d8ebd8ec47e7b685aba119",
+  "phase1.luck": "c84ba4e612fae5b56deb8c43",
+  "phase1.finals": "210e130878aabaf46f1fe727",
+  "phase1.players": "00d7803db5d559133ddcb976"
  },
  "one finished season": {
   "careers": "23c78837f5aa24166065f51d",
@@ -54,6 +64,11 @@
   "champions": "4977c2330d10aac24d9b7b5d",
   "finalsMvps": "4851be7afff5c541d0a8894c",
   "pickups": "cf1cbb66a638b4860a516671",
-  "managers": "2191a51e0cb832d20a162b13"
+  "managers": "2191a51e0cb832d20a162b13",
+  "phase1.legacyScores": "dd9fb67d279c8abbec1a936a",
+  "phase1.legacyCompare": "2332f1d068853b493b119168",
+  "phase1.luck": "51fba8b94fe74e94ca54f4ef",
+  "phase1.finals": "0c21395e3f942d74e9f9c83d",
+  "phase1.players": "d0b407c2930b287f8c268d27"
  }
 }
