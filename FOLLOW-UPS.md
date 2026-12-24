@@ -38,3 +38,22 @@ The board format already records an owner. Saving a board for everybody needs so
 ## 5. Offseason pick trades
 
 No import is scheduled from February to August, so pick owners go stale until someone runs one.
+
+## 6. Third and fourth place on the Season page
+
+Two pages can name a different 3rd and 4th for the same season.
+
+| Page | 3rd and 4th come from |
+| --- | --- |
+| Power rankings and Draft Center | Playoff seeds. The third-place game never counts |
+| Season page, and everything built on its finish (legacy points for third place, trading cards, managers' best and worst seasons) | The third-place game's winner |
+
+They differed in 16 of 30 simulated seasons, only ever in 3rd and 4th. Changing the Season page would change numbers already on the live site, so it needs its own approval.
+
+## 7. Ties and points against
+
+Points against never decides a place. But when two teams are level on record and points to the cent, and head-to-head picks one while Sleeper's points-against order picks the other, `draftOrder()` marks the tie for commissioner review instead of using head-to-head. That was approved for the Newsroom. If head-to-head alone should settle it, change `clash()` in `site/js/draft-order.js` for the Newsroom and Draft Center together.
+
+## 8. Championship chances
+
+The Draft Center estimates the final from this season's scores and Elo ratings. In 300 simulated finals it did no better than a coin flip (favorites were given 55% on average and won 50%), so the season finish shows "1st or 2nd" with no percentage. Test any better method the same way before showing one.

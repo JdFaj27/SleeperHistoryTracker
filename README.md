@@ -151,7 +151,9 @@ Rings are stored in a shared award format (`site/js/awards.js`) that later award
 - **Overall dynasty:** half of each.
 - **Contender, middle or rebuilding:** current strength compared with this league. It describes the roster, not the manager's plans.
 - **Games counted:** regular season and championship bracket only, the same rule as Player Careers. Consolation and third-place games are left out of player scoring, the free-pickup baseline and the Draft Center's team needs. `test/strength.mjs` proves changing those scores changes nothing.
-- **Likely range:** each rank is redone 300 times with the weeks drawn again and the model's choices changed. Wide ranges mean teams are close.
+- **Power ranking range:** each rank is redone 300 times with the weeks drawn again and the model's choices changed. Wide ranges mean teams are close. It isn't a season finish.
+- **Season finish:** a separate line, read from the draft order (slot 8 is the champion, slot 1 is last), so it always matches the Draft Center. Settled places are exact, and finalists show "1st or 2nd". Before the regular season and bracket are set it says "Not decided yet", because the remaining schedule isn't saved. A tie the league's rules can't settle is marked for commissioner review. It isn't an input to the rankings. The one existing link is that next year's pick values use the draft order, so the final can move the finalists' pick value slightly.
+- **3rd and 4th:** the two semifinal losers in playoff seed order: record, points for, then head-to-head. The third-place game never counts.
 
 **Limits:** player ages aren't saved, so older and younger rosters look the same. Nothing is projected. Newly drafted rookies count for nothing until they score. Pick values fall 10% per pick and 15% per year, which are judgment calls kept in `MODEL` in `site/js/power.js`.
 
