@@ -189,7 +189,7 @@ Rings are stored in a shared award format (`site/js/awards.js`) that later award
 - **Live mock draft:** draft for one or more teams while the model picks for the rest.
 - **Randomized mocks:** every mock has a code, such as `481203-15.10.50-6B4C6`. It holds the mock number, the settings and a short check on the players and order. Opening the code rebuilds the same mock.
 - **Simulation results:** 10 to 10,000 mocks, with 1,000 as the default.
-- **Draft pick tracker:** the next order and three years of pick owners. Each slot is marked **Confirmed**, **Set by results**, **Projected** or **Needs a decision**. The Newsroom keeps its own rule and still hides an unfinished order.
+- **Draft pick tracker:** the next order and three years of pick owners. Each slot is marked **Confirmed**, **Set by results**, **Projected** or **Needs a decision**. When only the championship game is left, slots 7 and 8 read "Loser" and "Winner of the championship game" with no percentages. Mocks still assume the likelier winner. The Newsroom keeps its own rule and still hides an unfinished order.
 - **Historical results:** rookie drafts from 2027 on. The 2026 draft was the startup draft and isn't counted.
 
 **How the model picks:** each player has a value from 0 to 100. Team need and scarcity add a limited number of points, so need can swap similar players but can't lift one past a clearly better player.
