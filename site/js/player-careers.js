@@ -5,6 +5,8 @@
 // - A player is his Sleeper ID. Names are only labels.
 // - Nothing missing becomes a zero. An unknown value is null and is counted as unknown.
 // - Coverage is worked out first, and every total says whether it is complete.
+// - Only regular-season and championship-bracket weeks count. Consolation weeks, including
+//   the third-place game, add nothing to any total.
 // - One row per player per week, one ring per player per season, one event per transaction.
 import { awardBook, awardRecord } from './awards.js';
 import { r2 } from './engine.js';
@@ -29,6 +31,7 @@ export const ringPrint = (r) => JSON.stringify([r.season, r.champ, r.scores, [..
 // records them, so without them a ring always stays provisional.
 export function careerBook(L, archive = null, { from = FIRST_SEASON, looks = [] } = {}) {
   const C = L.corrections, real = (id) => { const seen = new Set(); while (C.merge[id] && !seen.has(id)) { seen.add(id); id = C.merge[id]; } return id; };
+  const counts = (q) => q.type === 'regular' || q.type === 'playoff';
   const at = new Map(L.scores.map((x) => [`${x.season}|${x.wk}|${x.r}`, x]));
   const owner = (s, r, wk) => { const o = C.ownership.find((x) => String(x.season) === s.season && x.roster === r && wk >= (x.from ?? 1) && wk <= (x.to ?? 99)), id = o?.manager ?? s.teams.find((t) => t.roster === r)?.manager; return id == null ? null : real(id); };
   const teamName = (s, r) => s.teams.find((t) => t.roster === r)?.name ?? null;
@@ -68,7 +71,7 @@ export function careerBook(L, archive = null, { from = FIRST_SEASON, looks = [] 
       // One row per player per week. The team that started him keeps the week.
       const by = new Map(); for (const q of here) by.set(q.pid, [...(by.get(q.pid) ?? []), q]);
       for (const l of by.values()) {
-        const started = l.filter((q) => q.start), keep = started[0] ?? l[0]; keep.also = l.filter((q) => q !== keep).map((q) => ({ r: q.r, m: q.m }));
+        const started = l.filter((q) => q.start), keep = started.find(counts) ?? l.find(counts) ?? started[0] ?? l[0]; keep.also = l.filter((q) => q !== keep).map((q) => ({ r: q.r, m: q.m, type: q.type }));
         if (started.length > 1) { keep.disputed = true; keep.start = false; keep.p = null; status = 'partial'; notes.push('Two teams list the same starter. That start is not counted.'); }
         rows.push(keep);
       }
@@ -167,23 +170,23 @@ export function careerBook(L, archive = null, { from = FIRST_SEASON, looks = [] 
 
   // ---- 4. Careers -----------------------------------------------------------------------------
   const group = (l, k) => { const m = new Map(); for (const x of l) { const z = k(x); if (!m.has(z)) m.set(z, []); m.get(z).push(x); } return m; };
-  const counts = (q) => q.type === 'regular' || q.type === 'playoff', byPid = group(rows, (q) => q.pid), evPid = group(events, (e) => e.pid), ringsOf = new Map(), appsOf = new Map(), push = (m, k, v) => m.set(k, [...(m.get(k) ?? []), v]);
+  const byPid = group(rows, (q) => q.pid), evPid = group(events, (e) => e.pid), ringsOf = new Map(), appsOf = new Map(), push = (m, k, v) => m.set(k, [...(m.get(k) ?? []), v]);
   for (const t of titles) if (t.state === 'provisional' || t.state === 'confirmed') {
     for (const x of t.members) { push(ringsOf, x.pid, { season: t.season, m: t.m, team: t.team, r: t.champ, role: x.role, state: t.state }); push(appsOf, x.pid, { season: t.season, m: t.m, team: t.team, won: true, role: x.role, state: t.state }); }
     for (const x of t.runnersUp) if (!t.members.some((y) => y.pid === x.pid)) push(appsOf, x.pid, { season: t.season, m: t.other.m, team: t.other.team, won: false, role: x.role, state: t.state });
   }
-  const tally = (l) => {
-    const st = l.filter((q) => q.start && counts(q)), known = st.filter((q) => q.p != null), be = l.filter((q) => !q.start && counts(q) && !q.disputed), bk = be.filter((q) => q.p != null), co = l.filter((q) => q.start && !counts(q));
+  const tally = (every) => { // every: all his weeks. Only l, the weeks that count, is added up.
+    const l = every.filter(counts), out = every.filter((q) => !counts(q)), st = l.filter((q) => q.start && counts(q)), known = st.filter((q) => q.p != null), be = l.filter((q) => !q.start && counts(q) && !q.disputed), bk = be.filter((q) => q.p != null), co = out.filter((q) => q.start);
     return { rostered: l.length, starts: st.length, pts: known.length || !st.length ? r2(sum(known.map((q) => q.p))) : null, unknown: st.length - known.length, avg: known.length ? sum(known.map((q) => q.p)) / known.length : null, bench: be.length, benchPts: bk.length || !be.length ? r2(sum(bk.map((q) => q.p))) : null, benchUnknown: be.length - bk.length,
-      other: { starts: co.length, pts: r2(sum(co.map((q) => q.p ?? 0))), unknown: co.filter((q) => q.p == null).length }, disputed: l.filter((q) => q.disputed).length,
+      other: { weeks: out.length, starts: co.length, pts: r2(sum(co.map((q) => q.p ?? 0))), unknown: co.filter((q) => q.p == null).length }, disputed: l.filter((q) => q.disputed).length,
       played: { sure: l.filter((q) => q.p != null && q.p !== 0).length, unknown: l.filter((q) => q.p == null || q.p === 0).length } };
   };
   const names = new Map(); const pids = uniq([...byPid.keys(), ...evPid.keys(), ...ringsOf.keys(), ...appsOf.keys()]); for (const p of pids) { const n = L.player(p).n; names.set(n, (names.get(n) ?? 0) + 1); }
   const whole = coverage.every((c) => c.whole), rosterWhole = whole && coverage.every((c) => c.rosterWhole);
   const careers = new Map(pids.map((pid) => {
     const l = (byPid.get(pid) ?? []).sort((a, b) => a.season - b.season || a.wk - b.wk), ev = evPid.get(pid) ?? [], p = L.player(pid);
-    const on = l.flatMap((q) => [{ season: q.season, m: q.m }, ...q.also.map((z) => ({ season: q.season, m: z.m }))]).filter((x) => x.m != null), drafted = ev.find((e) => e.kind === 'draft') ?? null;
-    const lines = [...group(l, (q) => q.season)].map(([season, z]) => ({ season, ...tally(z), teams: uniq(on.filter((x) => x.season === season).map((x) => x.m)).map((m) => ({ m, name: teamName(seasons.find((s) => s.season === season), (z.find((q) => q.m === m) ?? {}).r ?? z.flatMap((q) => q.also).find((q) => q.m === m)?.r), ...tally(z.filter((q) => q.m === m)) })), whole: cov.get(season).whole }));
+    const on = l.flatMap((q) => [q, ...q.also].filter(counts).map((z) => ({ season: q.season, m: z.m }))).filter((x) => x.m != null), drafted = ev.find((e) => e.kind === 'draft') ?? null;
+    const lines = [...group(l.filter((q) => [q, ...q.also].some(counts)), (q) => q.season)].map(([season, z]) => ({ season, ...tally(z), teams: uniq(on.filter((x) => x.season === season).map((x) => x.m)).map((m) => ({ m, name: teamName(seasons.find((s) => s.season === season), (z.find((q) => q.m === m) ?? {}).r ?? z.flatMap((q) => q.also).find((q) => q.m === m)?.r), ...tally(z.filter((q) => q.m === m)) })), whole: cov.get(season).whole }));
     const rings = ringsOf.get(pid) ?? [];
     return [pid, { pid, name: p.n, pos: p.p, def: p.p === 'DEF', twin: names.get(p.n) > 1, ...tally(l), seasons: uniq(on.map((x) => x.season)), teams: uniq(on.map((x) => x.m)), rings, confirmed: rings.filter((x) => x.state === 'confirmed').length, provisional: rings.filter((x) => x.state === 'provisional').length, finals: appsOf.get(pid) ?? [], drafted, firstTeam: drafted?.to ?? ev.find((e) => e.to)?.to ?? null, events: ev, lines, rows: l, whole, rosterWhole }];
   }));

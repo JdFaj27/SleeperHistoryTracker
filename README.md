@@ -105,8 +105,9 @@ To rebuild everything from a saved ZIP, see [RESTORE.md](RESTORE.md).
 **Stats > Player careers** shows every player who has been on a roster since 2026. **Stats > Rings** shows each championship roster and the checks behind it. Both are worked out in your browser from the encrypted files the weekly import already saves. They add no new files, workflows or downloads from Sleeper.
 
 - **Players are tracked by Sleeper ID**, so two players with the same name are never mixed up.
-- **A fantasy season** means at least one completed week on a roster in this league. It is not NFL experience.
-- **Fantasy points** are points scored while starting. Bench points are shown separately, and consolation games aren't counted.
+- **A fantasy season** means at least one regular-season or championship-bracket week on a roster in this league. It is not NFL experience.
+- **Fantasy points** are points scored while starting. Bench points are shown separately.
+- **Consolation games never count**, including the third-place game: not in starts, points, averages, weeks rostered, seasons, teams or leaderboards.
 - **Rings** go to everyone on the champion's roster at the end of the final: starters, bench, injured reserve and taxi squad. Points don't matter. Every page that shows a player's rings, including Greatest players, reads the same records.
 
 ### Provisional, on hold and confirmed
