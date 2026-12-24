@@ -1,6 +1,7 @@
 // Thin client for Sleeper's free, read-only, public API.
 // Documented endpoints: https://docs.sleeper.com  (limit: under 1000 calls/minute)
 // The weekly NFL stats endpoint is NOT documented, so it is treated as optional.
+import { SafeError } from './safe-error.mjs';
 const wait = (ms) => new Promise((r) => setTimeout(r, ms));
 
 export class Sleeper {
@@ -14,14 +15,15 @@ export class Sleeper {
       this.calls++;
       try {
         const res = await fetch(this.base + path, { signal: AbortSignal.timeout(30000) });
-        if (res.status === 404) { if (optional) return null; throw Object.assign(new Error('Sleeper returned 404 (not found)'), { fatal: true }); }
-        if (!res.ok) throw new Error(`Sleeper returned ${res.status}`);
-        return await res.json();
+        if (res.status === 404) { if (optional) return null; throw new SafeError('not found (404)', { fatal: true }); }
+        if (!res.ok) throw new SafeError(`status ${Number(res.status)}`);
+        // A parser error can quote the reply, so it is replaced with a fixed message.
+        try { return await res.json(); } catch { throw new SafeError('a reply that could not be read'); }
       } catch (e) { last = e; if (e.fatal) break; }
     }
     if (optional) return null;
-    // The path is left out on purpose: run logs on a public repository are public.
-    throw new Error(`A Sleeper request failed after retries: ${last.message}`);
+    // No path and no reply text: run logs on a public repository are public.
+    throw new SafeError(`A Sleeper request failed after retries: ${last instanceof SafeError ? last.message : last?.name === 'TimeoutError' ? 'no answer in time' : 'could not connect'}.`);
   }
 
   // Follow previous_league_id back to the first season.
@@ -31,7 +33,7 @@ export class Sleeper {
     while (id && id !== '0' && id !== 'null' && !seen.has(id)) {
       seen.add(id);
       const league = await this.get(`/league/${id}`, { optional: out.length > 0 });
-      if (!league) { if (out.length) out[out.length - 1].brokenLink = true; else throw new Error('Sleeper has no league with that ID.'); break; }
+      if (!league) { if (out.length) out[out.length - 1].brokenLink = true; else throw new SafeError('Sleeper has no league with that ID.'); break; }
       out.push({ league });
       id = league.previous_league_id ? String(league.previous_league_id) : '';
     }

@@ -50,5 +50,5 @@ export function dataView(L, app, redraw) {
   <h3>Set a final place</h3><form class="formrow" id="ffin">${L1('Team', sel('t', to))}${L1('Place', num('place', 'min=1 max=20 value=1'))}<button class="btn">Set place</button></form>
   <h3>Give an award</h3><form class="formrow" id="faward">${L1('Season', sel('season', yo))}${L1('Award', '<input type="text" name="title" maxlength="50" required>')}${L1('Manager', sel('m', mo))}${L1('Reason', '<input type="text" name="note" maxlength="120">')}<button class="btn">Give award</button></form></div></details></section>
   <section><h2>How each number is calculated</h2><dl class="defs">${DEFS.map(([a, b]) => `<dt>${a}</dt><dd>${b}</dd>`).join('')}</dl></section>
-  <section><h2>This device</h2><p>Signing out removes the passcode from this browser.</p><button class="btn" id="lock">Sign out</button></section>`;
+  <section><h2>Lock the site</h2><p>The passcode is never saved in this browser. Refreshing or closing the page also locks the site.</p><button class="btn" id="lock">Lock now</button></section>`;
 }

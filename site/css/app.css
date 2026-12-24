@@ -1,5 +1,5 @@
 :root{--bg:#0c1820;--panel:#14242e;--raise:#1c313d;--line:#2a4250;--ink:#f1f4ef;--soft:#a3b5bf;--turf:#1d4a37;--turf2:#225440;--gold:#f0c24b;--good:#4cc38a;--bad:#f08a7e;--link:#8cc4f2;
---disp:"Saira Condensed","Open Sans Condensed","Arial Narrow",sans-serif;--body:"Archivo","Open Sans","Segoe UI",system-ui,sans-serif;color-scheme:dark}
+--disp:"Avenir Next Condensed","Roboto Condensed","Arial Narrow",system-ui,sans-serif;--body:system-ui,"Segoe UI",Roboto,"Helvetica Neue",sans-serif;color-scheme:dark}
 *{box-sizing:border-box}[hidden]{display:none!important}
 html{scroll-behavior:auto;-webkit-text-size-adjust:100%}
 body{margin:0;background:var(--bg);color:var(--ink);font:400 16px/1.5 var(--body);font-variant-numeric:tabular-nums}

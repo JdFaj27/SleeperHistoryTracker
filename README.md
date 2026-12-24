@@ -30,23 +30,26 @@ On the site, open **Data > Commissioner corrections**. You can set real names, m
 
 ## How your league stays private
 
-**What happens to the data.** GitHub runs the importer on its own servers. It downloads your league, compresses it, and encrypts it with AES-256-GCM before anything is saved. The key is worked out from your passcode with 600,000 rounds of PBKDF2 and a fresh random salt. Only the scrambled result is saved. When a member types the passcode, their own browser does the unlocking. The passcode is never sent anywhere.
+**What happens to the data.** GitHub runs the importer on its own servers. It downloads your league, compresses it, and encrypts it with AES-256-GCM before anything is saved. The key is worked out from your passcode with 600,000 rounds of PBKDF2 and a fresh random salt. Only the scrambled result is saved. When a member types the passcode, their own browser does the unlocking. The passcode is never sent anywhere and is held only in that page's memory, so it has to be typed again after a refresh.
 
-**What a stranger can see:** the website's code, the locked files and their size, when they were updated, your GitHub username, and the repository name. Pick a repository name that doesn't identify the league.
+**What a stranger can see:** the website's code, the locked files and their size, when they were updated, the number of seasons and checks shown in the run logs, your GitHub username, and the repository name. Pick a repository name that doesn't identify the league.
 
 **What a stranger can't see without the passcode:** league name, manager names, team names, scores, trades, drafts, awards or your corrections.
 
-**Where the secrets live.** `LEAGUE_ID` and `LEAGUE_PASSCODE` are GitHub secrets. They are not in the code and GitHub hides them in logs. The importer's log prints counts only. Before each release, a check refuses to publish if anything unencrypted is in `site/data`.
+**Where the secrets live.** `LEAGUE_ID` and `LEAGUE_PASSCODE` are GitHub secrets. They are not in the code and GitHub hides them in logs. The importer's log prints counts and fixed messages only. Unexpected errors are reduced to a type and a line number, so replies from Sleeper can't end up in a public log.
+
+**The safety check.** Before anything is saved, and again before anything is published, every file in `site` is checked. Website code must match the approved fingerprints in `site-manifest.json`. The three data files must be genuinely encrypted. Any other file stops the release, whatever it is called.
 
 **What this does not protect against:**
 
 - *A weak passcode.* Anyone can download the locked file and guess offline for as long as they like. Random words matter.
 - *A member sharing it.* Everyone uses one passcode, so you can't tell who passed it on or remove one person without changing it.
-- *Sleeper itself.* Sleeper's API needs no login. Anyone who already has your league ID can read the same raw data from Sleeper directly. Keep the ID out of public posts.
-- *Files you export.* Downloads from the Data page are not encrypted. Never upload them to the repository.
-- *A borrowed device.* "Keep me signed in" stores the passcode in that browser. Data > Sign out removes it.
+- *Sleeper itself.* Sleeper's API needs no login. Anyone who has your league ID can read the same raw data from Sleeper directly. It can also list a user's leagues from their Sleeper username, so anyone who knows or guesses a member's username can find the league ID. Encryption here can't change that. Keep the ID out of public posts, and avoid using the same username on GitHub and Sleeper.
+- *Files you export.* Downloads from the Data page are not encrypted. Never upload them to the repository. The safety check stops them being published on the site, but files you upload to GitHub by hand are public as soon as they arrive.
+- *A shared device.* The site never saves the passcode, but the browser may offer to. Decline on a device other people use, and close the page when you finish.
+- *Your GitHub account.* Anyone who can edit the repository could change the site to capture passcodes. Turn on two-factor authentication.
 
-Avatars load from Sleeper and fonts from Google, so those companies can see that a browser requested them, but not which site or what data.
+Manager avatars load from Sleeper's image server, which can see a browser's address and which avatars it asked for. Nothing else is loaded from another company.
 
 ### Changing the passcode
 
@@ -76,8 +79,13 @@ The site's Data page lists exactly what was checked and what is missing for your
 | `site/js/engine.js` | Every statistic, with no display code |
 | `site/js/historian.js` | Question answering |
 | `site/js/views.js`, `data.js`, `ui.js` | Pages and charts |
-| `test/` | Simulated Sleeper league and automatic checks |
+| `importer/safe-error.mjs` | Keeps private details out of public logs |
+| `test/` | Simulated Sleeper league, automatic checks and the publishing safety check |
 
-`npm test` runs the checks. To preview with made-up data: `node test/demo.mjs preview`, then `node test/serve.mjs preview`, passcode `demo league passcode`.
+`npm test` runs the checks. After an intended change to anything in `site` other than its data files, run `npm run seal` and commit `site-manifest.json`, or publishing will stop.
+
+GitHub Actions are pinned to exact commits and Node to an exact version. There are no other packages. To upgrade an action, replace its commit and the version beside it.
+
+ To preview with made-up data: `node test/demo.mjs preview`, then `node test/serve.mjs preview`, passcode `demo league passcode`.
 
 To add another platform or sport, write a new client and transform that produce the same season record. The rest of the site only reads that record.

@@ -7,6 +7,8 @@
   "scripts": {
     "import": "node importer/import.mjs",
     "test": "node test/run.mjs",
+    "check": "node test/check-private.mjs",
+    "seal": "node test/check-private.mjs --seal",
     "serve": "node test/serve.mjs"
   }
 }

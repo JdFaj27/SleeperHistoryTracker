@@ -4,12 +4,14 @@ import { esc, hooks, tips } from './ui.js';
 import * as V from './views.js';
 import { dataView } from './data.js';
 
-const root = document.getElementById('app'), KEY = 'league-hof-passcode';
-const store = { get() { try { return sessionStorage.getItem(KEY) ?? localStorage.getItem(KEY); } catch { return null; } }, set(v, keep) { try { sessionStorage.setItem(KEY, v); if (keep) localStorage.setItem(KEY, v); } catch { /* private mode */ } }, clear() { try { sessionStorage.removeItem(KEY); localStorage.removeItem(KEY); } catch { /* private mode */ } } };
+const root = document.getElementById('app');
+// The passcode lives only in this page's memory. Refreshing or closing the page forgets it.
+// Remove any copy left behind by the first version of the site.
+for (const s of ['localStorage', 'sessionStorage']) { try { window[s].removeItem('league-hof-passcode'); } catch { /* storage is blocked */ } }
 const app = { db: null, L: null, passcode: null, draft: null, draftDirty: false,
   rebuild(c) { app.L = build(app.db, c); },
   async archive() { const f = await file('archive'); if (!f || f.empty) throw new Error('No archive has been saved yet.'); return decryptJson(f, app.passcode); },
-  lock() { store.clear(); location.hash = ''; location.reload(); } };
+  lock() { app.passcode = app.db = app.L = app.draft = null; location.hash = ''; location.reload(); } };
 
 async function file(name) {
   const r = await fetch(`data/${name}.enc.json`, { cache: 'no-store' });
@@ -45,19 +47,17 @@ async function unlock(league, passcode) {
   app.rebuild(c);
 }
 
-function gate(league, message = '') {
-  root.innerHTML = `<div class="gate"><form id="g"><h1>League members only</h1><p class="lede" style="margin-bottom:18px">Enter the passcode your commissioner shared.</p><label for="pc">Passcode</label><input id="pc" type="password" autocomplete="current-password" required><label><input type="checkbox" id="keep"> Keep me signed in on this device</label><p class="err" role="alert" id="ge" style="margin:12px 0 0">${esc(message)}</p><button class="btn main">Open the league</button></form></div>`;
+function gate(league) {
+  root.innerHTML = `<div class="gate"><form id="g"><h1>League members only</h1><p class="lede" style="margin-bottom:18px">Enter the passcode your commissioner shared.</p><label for="pc">Passcode</label><input id="pc" type="password" autocomplete="off" required><p class="note" style="margin:0">You’ll enter it again each time you open or refresh the site.</p><p class="err" role="alert" id="ge" style="margin:12px 0 0"></p><button class="btn main">Open the league</button></form></div>`;
   document.getElementById('pc').focus();
-  document.getElementById('g').addEventListener('submit', async (e) => { e.preventDefault(); const b = e.target.querySelector('button'), p = document.getElementById('pc').value, k = document.getElementById('keep').checked; b.disabled = true; b.textContent = 'Opening…'; document.getElementById('ge').textContent = '';
-    try { await unlock(league, p); store.set(p, k); shell(); } catch (x) { document.getElementById('ge').textContent = x.message; b.disabled = false; b.textContent = 'Open the league'; } });
+  document.getElementById('g').addEventListener('submit', async (e) => { e.preventDefault(); const b = e.target.querySelector('button'), p = document.getElementById('pc').value; b.disabled = true; b.textContent = 'Opening…'; document.getElementById('ge').textContent = '';
+    try { await unlock(league, p); shell(); } catch (x) { document.getElementById('ge').textContent = x.message; b.disabled = false; b.textContent = 'Open the league'; } });
 }
 
 (async () => {
   try {
     const league = await file('league');
     if (!league || league.empty) { root.innerHTML = '<div class="gate"><div class="box"><h1>Almost ready</h1><p class="lede">No league data has been imported yet. In your GitHub repository, open Actions, choose “Update league”, and select Run workflow.</p></div></div>'; return; }
-    const saved = store.get(); if (!saved) return gate(league);
-    try { await unlock(league, saved); } catch (e) { store.clear(); return gate(league, e.code === 'BAD_PASSCODE' ? 'The league passcode has changed. Enter the new one.' : e.message); }
-    shell();
+    gate(league);
   } catch (e) { root.innerHTML = `<div class="gate"><div class="box"><h1>Couldn’t load the league</h1><p class="lede">${esc(e.message)}</p></div></div>`; }
 })();

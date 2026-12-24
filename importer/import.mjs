@@ -8,6 +8,7 @@ import { fileURLToPath } from 'node:url';
 import { Sleeper } from './sleeper.mjs';
 import { transformSeason, managersFrom, SCHEMA } from './transform.mjs';
 import { auditSeason, auditHistory } from './audit.mjs';
+import { SafeError, guardProcess } from './safe-error.mjs';
 import { encryptJson, decryptJson, MIN_PASSCODE } from '../site/js/crypto.js';
 
 const here = dirname(fileURLToPath(import.meta.url));
@@ -16,16 +17,17 @@ const dataDir = resolve(process.env.DATA_DIR ?? `${here}/../site/data`);
 const files = { db: `${dataDir}/league.enc.json`, raw: `${dataDir}/archive.enc.json`, fix: `${dataDir}/corrections.enc.json` };
 
 export async function runImport({ leagueId, passcode, oldPasscode, base, full = false, log = console.log, gapMs }) {
-  if (!/^\d{6,25}$/.test(leagueId ?? '')) throw new Error('LEAGUE_ID is missing or is not a Sleeper league number.');
-  if ((passcode ?? '').trim().length < MIN_PASSCODE) throw new Error(`LEAGUE_PASSCODE is missing or shorter than ${MIN_PASSCODE} characters.`);
+  if (!/^\d{6,25}$/.test(leagueId ?? '')) throw new SafeError('LEAGUE_ID is missing or is not a Sleeper league number.');
+  if ((passcode ?? '').trim().length < MIN_PASSCODE) throw new SafeError(`LEAGUE_PASSCODE is missing or shorter than ${MIN_PASSCODE} characters.`);
   let relock = false; // true when files must be re-saved under a new passcode
   const load = async (f) => {
     let text; try { text = await readFile(f, 'utf8'); } catch (e) { if (e.code === 'ENOENT') return null; throw e; }
-    const j = JSON.parse(text); if (j.empty) return null;
+    let j; try { j = JSON.parse(text); } catch { throw new SafeError('A saved league file is damaged. Nothing was changed. Restore it from the repository history.'); }
+    if (j.empty) return null;
     try { return await decryptJson(j, passcode); }
     catch (e) {
       if (e.code === 'BAD_PASSCODE' && oldPasscode) { try { const v = await decryptJson(j, oldPasscode); relock = true; return v; } catch { /* neither passcode fits */ } }
-      if (e.code === 'BAD_PASSCODE') throw new Error('The saved league file was locked with a different passcode. Nothing was changed. See "Changing the passcode" in the README.'); throw e; }
+      if (e.code === 'BAD_PASSCODE') throw new SafeError('The saved league file was locked with a different passcode. Nothing was changed. See "Changing the passcode" in the README.'); throw e; }
   };
   const old = await load(files.db), oldRaw = await load(files.raw), fixes = await load(files.fix);
   const api = new Sleeper(base, gapMs), state = await api.state();
@@ -53,7 +55,12 @@ export async function runImport({ leagueId, passcode, oldPasscode, base, full = 
   const audits = list.flatMap((s) => s.audit), count = (l) => audits.filter((a) => a.level === l).length;
   if (!same) {
     await mkdir(dataDir, { recursive: true });
-    const save = async (f, v) => { await writeFile(f + '.tmp', JSON.stringify(await encryptJson(v, passcode))); await rename(f + '.tmp', f); };
+    // Each file is unlocked again and compared before it replaces the old one.
+    const save = async (f, v) => {
+      const locked = JSON.stringify(await encryptJson(v, passcode));
+      if (JSON.stringify(await decryptJson(JSON.parse(locked), passcode)) !== JSON.stringify(v)) throw new SafeError('An encrypted file failed its own check. Nothing was changed.');
+      await writeFile(f + '.tmp', locked); await rename(f + '.tmp', f);
+    };
     if (relock && fixes) await save(files.fix, fixes);
     await save(files.raw, { note: 'Untouched Sleeper API responses', seasons: archive });
     await save(files.db, { ...body, updatedAt: new Date().toISOString() });
@@ -65,6 +72,7 @@ export async function runImport({ leagueId, passcode, oldPasscode, base, full = 
 }
 
 if (process.argv[1] === fileURLToPath(import.meta.url)) {
+  const stop = guardProcess('Import stopped: ');
   runImport({ leagueId: process.env.LEAGUE_ID?.trim(), passcode: process.env.LEAGUE_PASSCODE, oldPasscode: process.env.LEAGUE_PASSCODE_OLD || undefined, base: process.env.SLEEPER_BASE, full, gapMs: process.env.SLEEPER_BASE ? 0 : undefined })
-    .catch((e) => { console.error('Import stopped: ' + e.message); process.exit(1); });
+    .catch(stop);
 }
