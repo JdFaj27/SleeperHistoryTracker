@@ -1,0 +1,30 @@
+{
+ "five seasons": {
+  "bench": "796a51d66574f51374ddfb5f",
+  "benchWeeks": "4f7a864184ce74f11ec85913",
+  "trades": "4f53cda18c2baa0c0354bb5f",
+  "traders": "4f53cda18c2baa0c0354bb5f",
+  "cards": "0ade6525318761cfcc125430"
+ },
+ "one season in progress": {
+  "bench": "2084cb907b221f0420213b23",
+  "benchWeeks": "abfabba189dd78146b0cee90",
+  "trades": "4f53cda18c2baa0c0354bb5f",
+  "traders": "4f53cda18c2baa0c0354bb5f",
+  "cards": "4844ff8c687b5f0df2d8d68e"
+ },
+ "one finished season": {
+  "bench": "524af66e2c8acba61d529b07",
+  "benchWeeks": "97cf907d79404c5b93f6f490",
+  "trades": "4f53cda18c2baa0c0354bb5f",
+  "traders": "4f53cda18c2baa0c0354bb5f",
+  "cards": "f5fe25e90c21dc4ddb41ecf1"
+ },
+ "with trades": {
+  "bench": "b18021aa37b5f139b1ccb6eb",
+  "benchWeeks": "5e15a6ad0b25d377b326b376",
+  "trades": "07b7402b43dd0c74886c88bf",
+  "traders": "ee25913df0bed948adce7d60",
+  "cards": "190ecc9a9a46d459f379a7b4"
+ }
+}

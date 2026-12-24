@@ -3,12 +3,15 @@
   "version": "1.0.0",
   "private": true,
   "type": "module",
-  "engines": { "node": ">=20" },
+  "engines": {
+    "node": ">=20"
+  },
   "scripts": {
     "import": "node importer/import.mjs",
-    "test": "node test/run.mjs",
+    "test": "node test/run.mjs && node test/newsroom.mjs",
     "check": "node test/check-private.mjs",
     "seal": "node test/check-private.mjs --seal",
-    "serve": "node test/serve.mjs"
+    "serve": "node test/serve.mjs",
+    "verify-archive": "node newsdesk/verify.mjs"
   }
 }

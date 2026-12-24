@@ -24,6 +24,58 @@ When the run turns green, your address is `https://YOUR-USERNAME.github.io/REPOS
 
 Seasons are stored by year and replaced, never added twice. Finished seasons are kept as they are. If Sleeper ever returns less than is already saved, the saved version stays. Every earlier version also remains in the repository's history.
 
+## The Newsroom
+
+A private league newspaper. It runs only when someone presses **Actions > Newsroom > Run workflow**. No schedule is set.
+
+| Choice | What it does |
+|---|---|
+| `check` | Proves the archive is intact and handles commissioner requests |
+| `draft` | Writes an encrypted draft that isn't on the site. Read it with `newsdesk/reader.html` |
+| `approve` | Publishes that draft, word for word, if every fact in it still holds |
+| `publish` | One daily run: publishes an edition or skips the day. Refused until a first edition has been approved |
+| `relock` | Moves the archive to a new passcode |
+| `rebuild-backup` | Recreates a missing backup from the verified originals |
+
+**Sources.** Sleeper, read twice per run with read-only requests, and the league database this site already holds. No AI, outside news, projections service or paid service is used. Sentences are fixed templates in `newsdesk/stories.mjs`.
+
+**Before a story runs,** every name and number in it is looked up again by separate code (`newsdesk/facts.mjs`). A story is held if anything can't be confirmed, if the two sides of a trade don't match, if rosters disagree, if a pick's ownership can't be explained, or if the scores failed the import's own checks. Stories held for a week are listed on the Newsroom desk page.
+
+**When it publishes.** News runs on any day. Recaps appear once a week's scores are saved, and previews from Thursday. Quiet offseason days may get an outlook: at most two in seven days, never on consecutive days, and never the same one twice. Otherwise the day is skipped and no file changes.
+
+**The projection** pulls each team's regular-season average toward the league average by four weeks, then compares the two using the league's usual weekly spread. It ignores injuries, byes and lineup choices. Confidence is Low below eight weeks and never above Medium.
+
+### What is and isn't kept
+
+Originals are written once to `newsroom/originals` and never edited. Corrections and withdrawals are separate notices. Each item is fingerprinted in an encrypted ledger that links to the item before it, and a verified copy goes to the `newsroom-archive` branch.
+
+**This is not a complete roster history.** Daily taxi-squad moves, injured-list moves and player statuses are looked up during a run and discarded. They can't be rebuilt later. A status shown in an article is only what Sleeper listed that morning.
+
+**Withdrawn doesn't mean secret.** A withdrawn article leaves the site, but someone with the passcode and technical skill could open the original from this public repository.
+
+### Rookie draft order
+
+Linear, three rounds, the same order in each. Slots 1 to 4 are the non-playoff teams, worst first, by record, then points for, then head-to-head. Slot 5 is the lower-seeded semifinal loser, 6 the higher-seeded one, 7 the runner-up and 8 the champion. Consolation and third-place games never count.
+
+Three or more tied teams are ordered only where every reading of the head-to-head results agrees. Anything else, and any difference from Sleeper's own standings, waits for the commissioner on the Newsroom desk page.
+
+### If the Newsroom stops
+
+- **Red run:** open it and read the last line. Nothing was published. Run `check` again after a few minutes.
+- **"The backup is missing":** find out why before running `rebuild-backup`.
+- **"The archive and its backup disagree":** don't run anything else. Compare both with an offline copy.
+- **Schedules switched off by GitHub:** GitHub does this in public repositories after 60 days without activity, and doesn't say what counts as activity. Don't rely on automatic commits to prevent it. Open Actions, select each workflow, choose **Enable workflow**, then **Run workflow**. This applies to **Update league** too.
+
+**If daily runs are ever approved,** add this under `on:` in `.github/workflows/newsroom.yml`, and make the edit yourself so failure emails reach you. The time is after the weekly import all year. Also change `inputs.mode` to `inputs.mode || 'publish'` in both places.
+
+```yaml
+  schedule:
+    - cron: "15 11 * * *"
+      timezone: "America/New_York"
+```
+
+To rebuild everything from a saved ZIP, see [RESTORE.md](RESTORE.md).
+
 ## Correct something
 
 On the site, open **Data > Commissioner corrections**. You can set real names, merge two accounts, record a mid-season handover, fix a score or final place, and give awards. Then download the corrections file and upload it to `site/data`, replacing the old one. Sleeper's own data is never overwritten.
@@ -56,7 +108,9 @@ Manager avatars load from Sleeper's image server, which can see a browser's addr
 
 1. Copy the current passcode into a new secret named `LEAGUE_PASSCODE_OLD`.
 2. Update `LEAGUE_PASSCODE`.
-3. Run the workflow, check that the site opens, then delete `LEAGUE_PASSCODE_OLD`.
+3. Run **Update league** and check that the site opens.
+4. If the Newsroom has published anything, run **Newsroom** with `relock`. It proves every article is unchanged before switching.
+5. When both have finished, delete `LEAGUE_PASSCODE_OLD`. Keep the old passcode in a password manager, because older offline copies still need it.
 
 Older locked versions stay in the repository's history and still open with the old passcode. If it truly leaked, make a new repository and delete the old one.
 
@@ -81,12 +135,16 @@ The site's Data page lists exactly what was checked and what is missing for your
 | `site/js/careers.js` | Legacy Score, Luck Index, Finals MVPs and player leaderboards. Only reads results from `engine.js` |
 | `site/js/lineups.js` | Bench points and trade impact. Only reads earlier results |
 | `site/js/cards.js` | Trading cards: the title rules and the drawing |
+| `site/js/draft-order.js` | Rookie draft order, tie rules and pick ownership, shared by the Newsroom and the site |
+| `site/js/views-news.js` | Newsroom pages |
+| `newsdesk/` | The Newsroom job: reading, writing, validating, archiving, backing up. `verify.mjs` is a separately written checker |
+| `newsroom/` | The encrypted archive. Never edit it by hand |
 | `site/js/historian.js` | Question answering |
 | `site/js/views.js`, `data.js`, `ui.js` | Pages and charts |
 | `importer/safe-error.mjs` | Keeps private details out of public logs |
 | `test/` | Simulated Sleeper league, automatic checks and the publishing safety check |
 
-`npm test` runs the checks. They include `test/baseline.json`, fingerprints of every original statistic, so an accidental change to an existing number fails. After an intended change to anything in `site` other than its data files, run `npm run seal` and commit `site-manifest.json`, or publishing will stop.
+`npm test` runs the checks, including `test/newsroom.mjs`. They include `test/baseline.json`, fingerprints of every original statistic, so an accidental change to an existing number fails. After an intended change to anything in `site` other than its data files, run `npm run seal` and commit `site-manifest.json`, or publishing will stop.
 
 GitHub Actions are pinned to exact commits and Node to an exact version. There are no other packages. To upgrade an action, replace its commit and the version beside it.
 

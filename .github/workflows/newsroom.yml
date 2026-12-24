@@ -1,0 +1,90 @@
+# The League Newsroom. It runs ONLY when someone presses "Run workflow".
+# There is deliberately no schedule here. Turning on daily runs needs the commissioner's
+# separate approval; README.md explains the change.
+name: Newsroom
+
+on:
+  workflow_dispatch:
+    inputs:
+      mode:
+        description: "What to do"
+        type: choice
+        default: check
+        options: [check, draft, approve, publish, relock, rebuild-backup]
+
+permissions:
+  contents: read
+
+# Shares the weekly import's queue, so the two can never run at the same time.
+concurrency:
+  group: league
+  cancel-in-progress: false
+
+jobs:
+  newsroom:
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    env:
+      MODE: ${{ inputs.mode }}
+      BACKUP_DIR: ${{ github.workspace }}/../newsroom-backup
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: main
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 22.24.0
+      - name: Check the whole site and archive before starting
+        run: node test/check-private.mjs
+      - name: Attack the archive protections with made-up data
+        run: node test/newsroom.mjs --quick
+      - name: Get the backup
+        run: newsdesk/git.sh fetch-backup
+      - name: Run the Newsroom
+        env:
+          LEAGUE_ID: ${{ secrets.LEAGUE_ID }}
+          LEAGUE_PASSCODE: ${{ secrets.LEAGUE_PASSCODE }}
+          LEAGUE_PASSCODE_OLD: ${{ secrets.LEAGUE_PASSCODE_OLD }}
+        run: node newsdesk/run.mjs
+      - name: Check everything again before saving
+        run: node test/check-private.mjs
+      - name: Save the encrypted files
+        run: newsdesk/git.sh save-main
+      - name: Add new items to the backup
+        env:
+          LEAGUE_PASSCODE: ${{ secrets.LEAGUE_PASSCODE }}
+        run: node newsdesk/run.mjs backup
+      - name: Save the backup
+        run: newsdesk/git.sh save-backup
+      - name: Read the backup back and check it
+        env:
+          LEAGUE_PASSCODE: ${{ secrets.LEAGUE_PASSCODE }}
+        run: newsdesk/git.sh check-backup
+
+  publish:
+    needs: newsroom
+    if: inputs.mode != 'draft'
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: read
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deploy.outputs.page_url }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: main
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 22.24.0
+      - name: Check the whole site before publishing
+        run: node test/check-private.mjs
+      - uses: actions/configure-pages@45bfe0192ca1faeb007ade9deae92b16b8254a0d # v6.0.0
+      - uses: actions/upload-pages-artifact@184611a949513b20f61dfa428290541c8711cfdf # v5.0.1
+        with:
+          path: site
+      - id: deploy
+        uses: actions/deploy-pages@368f82528645a54fb793d4d04e342629a3f51346 # v5.0.1
