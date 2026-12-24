@@ -1,9 +1,10 @@
 {
   "note": "Approved website code. After an intended change run: npm run seal",
   "files": {
-    "css/app.css": "8133babaf4eacb1c1f404b6fa0299c38d6c1df58d80cfadf611616c9119a499c",
+    "css/app.css": "6ea0769a7b143b0a9577e13b5887b069aaaeb57e70f69608564cc6923835c2cb",
     "index.html": "045cd6c8b09f164dd4d0ad0f6acb2ab79b248be8934b9cf7f0bffe3326147f03",
-    "js/app.js": "c1461adeaa314b3d63a7293acab8b36d64aa5832a44ce16603cdce9774edb2a6",
+    "js/app.js": "e937b0ea6e9c8f9c802047a8377137aa662fa7ec4b2addb8b66561fe13cc081f",
+    "js/awards.js": "b4415c1657b412099e41e2360d767d74db52137717fde876cccded8e32378b2c",
     "js/cards.js": "b7c179c802cd3bc325645968c908891c2dee866ca55092a1f8a116c7d699f0e0",
     "js/careers.js": "1980b7ef7a3df4834f8e30d9e13308769d1dfee1ff8ee90e12b1b46dbe92c273",
     "js/crypto.js": "4a617b4b77f0a3bbff15e61984743218e870094436a7e1779d82be039355a6a0",
@@ -12,10 +13,12 @@
     "js/engine.js": "cd6b1eed59a3dd92dbd07d6804dc19612fd585c5c7d09b6e5e3bd18d7fe7e475",
     "js/historian.js": "8d2e21bdcc51273750cab1b6a5f863676288bb934ea9087bf5d24c3ab21c5d88",
     "js/lineups.js": "dbf683e1dc7ce844491136ca9cc62a0e2531b11d8467e3028a61bcf827ab1749",
+    "js/player-careers.js": "4306146128c9c30a55a16910dc4ed9fb6371a55bfd3fe941d428aa39e1ce166a",
     "js/ui.js": "e58bd02074c8d81377db7af99f59e88b14e93aa4915e3c1e43c6383aa4abc39f",
-    "js/views-careers.js": "761f5839238a726e43e072d23211d5ca75496b7ffd01cc718635d533742d1fef",
+    "js/views-careers.js": "728eecd8f26a24cc4c6846b5b7eed05bc73ef12e5f43a6f9b825f8738a7001e1",
     "js/views-lineups.js": "d57230a50952ec57b23623a353da8749f80fc533ce6625fa89c6c9911f538523",
     "js/views-news.js": "7c3b59c34da7483f8053c7bc2f91daf4aad759c324b72607a65533398328951a",
+    "js/views-player-careers.js": "2267e0dfad5f8804bcee956ee96b406f80a51a86489f339a9fc09a2518bb6454",
     "js/views.js": "4bf770378fa9f8d39fbe7b25c3445c79963ce6d90154d26ba9403a1d9ba836e0",
     "robots.txt": "331ea9090db0c9f6f597bd9840fd5b171830f6e0b3ba1cb24dfa91f0c95aedc1"
   }

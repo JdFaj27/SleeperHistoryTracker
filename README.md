@@ -100,6 +100,36 @@ It runs once a day at 11:15 AM Eastern all year, and can only write a draft. It 
 
 To rebuild everything from a saved ZIP, see [RESTORE.md](RESTORE.md).
 
+## Player careers and rings
+
+**Stats > Player careers** shows every player who has been on a roster since 2026. **Stats > Rings** shows each championship roster and the checks behind it. Both are worked out in your browser from the encrypted files the weekly import already saves. They add no new files, workflows or downloads from Sleeper.
+
+- **Players are tracked by Sleeper ID**, so two players with the same name are never mixed up.
+- **A fantasy season** means at least one completed week on a roster in this league. It is not NFL experience.
+- **Fantasy points** are points scored while starting. Bench points are shown separately, and consolation games aren't counted.
+- **Rings** go to everyone on the champion's roster at the end of the final: starters, bench, injured reserve and taxi squad.
+
+### Provisional, on hold and confirmed
+
+| Status | Meaning |
+|---|---|
+| Provisional | The champion is known, but at least one check is still waiting |
+| On hold | Two sources disagree about the champion or the score. No rings are given |
+| Confirmed | All five checks passed, including a second look about a week later |
+
+**Rings can't be confirmed yet.** Nothing in this version records a second look, so every ring stays provisional.
+
+### Room for later awards
+
+Rings are stored in a shared award format (`site/js/awards.js`) that later awards can use without changing the records: name, category, season, week, position, player ID, official or statistical, automatic or manual, method, supporting numbers, ties, tiebreak rule, status and evidence. No other player award is calculated by it yet. Rookie of the Year and past positions first need data the site doesn't save: each player's NFL rookie season and his position in each season.
+
+### What the records can't show
+
+- **Missing weeks:** they're labeled, and totals get a plus sign meaning "at least". They're never counted as zero.
+- **Past injured-reserve and taxi weeks:** Sleeper only shows current ones. If its weekly rosters turn out to leave those players out, the page says so and marks weeks rostered as minimums.
+- **NFL games played:** a score other than zero proves a player took the field. A zero stays unknown.
+- **Offseason moves:** the import doesn't run from February to August, and a finished season is reused as saved. A change of team without a transaction is shown as exactly that.
+
 ## Correct something
 
 On the site, open **Data > Commissioner corrections**. You can set real names, merge two accounts, record a mid-season handover, fix a score or final place, and give awards. Then download the corrections file and upload it to `site/data`, replacing the old one. Sleeper's own data is never overwritten.
@@ -168,10 +198,10 @@ The site's Data page lists exactly what was checked and what is missing for your
 | `importer/safe-error.mjs` | Keeps private details out of public logs |
 | `test/` | Simulated Sleeper league, automatic checks and the publishing safety check |
 
-`npm test` runs the checks, including `test/newsroom.mjs`. They include `test/baseline.json`, fingerprints of every original statistic, so an accidental change to an existing number fails. After an intended change to anything in `site` other than its data files, run `npm run seal` and commit `site-manifest.json`, or publishing will stop.
+`npm test` runs the checks, including `test/careers.mjs` and `test/newsroom.mjs`. They include `test/baseline.json`, fingerprints of every original statistic, so an accidental change to an existing number fails. After an intended change to anything in `site` other than its data files, run `npm run seal` and commit `site-manifest.json`, or publishing will stop.
 
 GitHub Actions are pinned to exact commits and Node to an exact version. There are no other packages. To upgrade an action, replace its commit and the version beside it.
 
- To preview with made-up data: `node test/demo.mjs preview`, then `node test/serve.mjs preview`, passcode `demo league passcode`.
+ To preview with made-up data: `node test/demo.mjs preview`, then `node test/serve.mjs preview`, passcode `demo league passcode`. `node test/demo-careers.mjs preview` does the same with a made-up dynasty league.
 
 To add another platform or sport, write a new client and transform that produce the same season record. The rest of the site only reads that record.

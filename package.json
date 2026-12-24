@@ -8,7 +8,7 @@
   },
   "scripts": {
     "import": "node importer/import.mjs",
-    "test": "node test/run.mjs && node test/newsroom.mjs",
+    "test": "node test/run.mjs && node test/careers.mjs && node test/newsroom.mjs",
     "check": "node test/check-private.mjs",
     "seal": "node test/check-private.mjs --seal",
     "serve": "node test/serve.mjs",

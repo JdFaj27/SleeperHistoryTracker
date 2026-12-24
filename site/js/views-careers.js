@@ -11,7 +11,7 @@ const level = (l) => `<span class="lvl" data-tip="${esc(l.note)}">${l.label}</sp
 const seasonsText = (n) => `${n} season${n === 1 ? '' : 's'}`;
 
 // Shown above every career-style page until three seasons are finished.
-export const CAREER_PAGES = new Set(['', 'managers', 'manager', 'legacy', 'luck', 'rivalries', 'rivalry', 'records', 'hall', 'finals', 'players', 'player', 'drafts', 'analytics', 'ask', 'bench', 'trades', 'cards', 'card']);
+export const CAREER_PAGES = new Set(['', 'managers', 'manager', 'legacy', 'luck', 'rivalries', 'rivalry', 'records', 'hall', 'finals', 'players', 'player', 'careers', 'career', 'rings', 'drafts', 'analytics', 'ask', 'bench', 'trades', 'cards', 'card']);
 export function earlyNote(L) {
   const { seasons, finished, live } = L.record; if (finished >= 3 || !seasons) return '';
   return `<p class="early"><b>Short history:</b> ${finished === 0 ? `${seasonsText(seasons)} on file, not finished yet. Read career numbers as “this season so far”, not a verdict.` : `${seasonsText(finished)} finished${live ? ' and one in progress' : ''}. One good or bad year still decides most career numbers.`}</p>`;
@@ -85,7 +85,7 @@ export function playersView(L) {
     more(); document.querySelectorAll('.pf').forEach((e) => e.addEventListener(e.tagName === 'INPUT' ? 'input' : 'change', () => { F[e.name] = e.value; F.all = false; paint(); }));
     document.querySelectorAll('.bd').forEach((b) => b.addEventListener('click', () => { F.board = b.dataset.b; F.all = false; document.querySelectorAll('.bd').forEach((o) => o.setAttribute('aria-pressed', o === b)); paint(); }));
   });
-  return `<h1>Greatest players</h1><p class="lede">Every player who has been on a roster in this league, judged by what he did here. <a href="#/finals">See the Finals MVPs</a></p>
+  return `<h1>Greatest players</h1><p class="lede">Every player who has been on a roster in this league, judged by what he did here. <a href="#/finals">See the Finals MVPs</a> or <a href="#/careers">full player careers and rings</a></p>
   <div class="kinds" role="group" aria-label="Leaderboard">${[['Cumulative', 'Totals that build up'], ['Peak', 'One great week'], ['Reliability', 'Week-to-week steadiness'], ['Team success', 'Winning rosters']].map(([kind, what]) => `<div><p><b>${kind}</b><br><span class="sub">${what}</span></p><div class="sugs tabs">${Object.entries(L.BOARDS).filter(([, b]) => b.kind === kind).map(([k, b]) => `<button class="bd" data-b="${k}" aria-pressed="${k === F.board}">${b.title}</button>`).join('')}</div></div>`).join('')}</div>
   <div class="filters"><label>Player<input type="text" class="pf" name="name" value="${esc(F.name)}" placeholder="Search by name" autocomplete="off"></label><label>Position<select class="pf" name="position">${opts([['', 'All positions'], ...POS.filter((p) => have.has(p)).map((p) => [p, p])], F.position)}</select></label><label>Season<select class="pf" name="season">${opts([['', 'All seasons'], ...[...L.seasons].reverse().map((s) => [s.season, s.season])], F.season)}</select></label><label>Manager<select class="pf" name="manager">${opts([['', 'Everyone'], ...L.ids.map((i) => [i, L.manager(i).name])], F.manager)}</select></label><label>Games<select class="pf" name="type">${opts([['all', 'Regular season and playoffs'], ['regular', 'Regular season'], ['playoff', 'Playoffs']], F.type)}</select></label></div>
   <section id="res" style="margin-top:20px" aria-live="polite">${results()}</section>

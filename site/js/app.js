@@ -7,6 +7,7 @@ import * as V from './views.js';
 import * as C from './views-careers.js';
 import * as P2 from './views-lineups.js';
 import { dataView } from './data.js';
+import { careerStore, careersView, careerView, ringsView } from './views-player-careers.js';
 import { archiveView, deskView, newsStore, newsView } from './views-news.js';
 
 const root = document.getElementById('app');
@@ -23,11 +24,11 @@ async function file(name) {
   if (r.status === 404) return null; if (!r.ok) throw new Error('The league file could not be loaded. Check your connection and reload the page.');
   return r.json();
 }
-const news = newsStore(() => app.passcode);
-const MENU = [['news', 'News'], ['League', [['managers', 'Managers'], ['seasons', 'Seasons'], ['rivalries', 'Rivalries'], ['hall', 'Hall of Fame'], ['finals', 'Finals MVPs'], ['cards', 'Trading cards']]], ['Stats', [['records', 'Record book'], ['legacy', 'Legacy Score'], ['luck', 'Luck Index'], ['players', 'Greatest players'], ['analytics', 'Analytics']]], ['Moves', [['drafts', 'Drafts'], ['trades', 'Trades'], ['bench', 'Bench shame']]], ['ask', 'Ask'], ['data', 'Data']];
+const news = newsStore(() => app.passcode), careers = careerStore(app);
+const MENU = [['news', 'News'], ['League', [['managers', 'Managers'], ['seasons', 'Seasons'], ['rivalries', 'Rivalries'], ['hall', 'Hall of Fame'], ['finals', 'Finals MVPs'], ['cards', 'Trading cards']]], ['Stats', [['records', 'Record book'], ['legacy', 'Legacy Score'], ['luck', 'Luck Index'], ['players', 'Greatest players'], ['careers', 'Player careers'], ['rings', 'Rings'], ['analytics', 'Analytics']]], ['Moves', [['drafts', 'Drafts'], ['trades', 'Trades'], ['bench', 'Bench shame']]], ['ask', 'Ask'], ['data', 'Data']];
 const link = ([r, t]) => `<a href="#/${r}" data-r="${r}">${t}</a>`;
-const ROUTES = { '': V.home, managers: V.managers, manager: V.manager, rivalries: V.rivalries, rivalry: V.rivalry, records: V.records, seasons: V.seasons, season: V.season, drafts: V.drafts, hall: V.hall, legacy: C.legacyView, luck: C.luckView, finals: C.finalsView, players: C.playersView, player: C.playerView, bench: P2.benchView, trades: P2.tradesView, cards: P2.cardsView, card: P2.cardView, analytics: V.analytics, ask: V.askView, news: (L, a, _b, redraw) => newsView(L, news, a, redraw), archive: (L, _a, _b, redraw) => archiveView(L, news, redraw), desk: (L, _a, _b, redraw) => deskView(L, news, app, redraw), data: (L, _a, _b, redraw) => dataView(L, app, redraw) };
-const PARENT = { manager: 'managers', rivalry: 'rivalries', season: 'seasons', player: 'players', card: 'cards', archive: 'news', desk: 'news' };
+const ROUTES = { '': V.home, managers: V.managers, manager: V.manager, rivalries: V.rivalries, rivalry: V.rivalry, records: V.records, seasons: V.seasons, season: V.season, drafts: V.drafts, hall: V.hall, legacy: C.legacyView, luck: C.luckView, finals: C.finalsView, players: C.playersView, player: C.playerView, careers: (L, _a, _b, redraw) => careersView(L, careers, redraw), career: (L, a, _b, redraw) => careerView(L, careers, a, redraw), rings: (L, a, _b, redraw) => ringsView(L, careers, a, redraw), bench: P2.benchView, trades: P2.tradesView, cards: P2.cardsView, card: P2.cardView, analytics: V.analytics, ask: V.askView, news: (L, a, _b, redraw) => newsView(L, news, a, redraw), archive: (L, _a, _b, redraw) => archiveView(L, news, redraw), desk: (L, _a, _b, redraw) => deskView(L, news, app, redraw), data: (L, _a, _b, redraw) => dataView(L, app, redraw) };
+const PARENT = { manager: 'managers', rivalry: 'rivalries', season: 'seasons', player: 'players', career: 'careers', card: 'cards', archive: 'news', desk: 'news' };
 
 function render(keep) {
   let parts; try { parts = location.hash.replace(/^#\/?/, '').split('/').map(decodeURIComponent); } catch { parts = ['']; }
