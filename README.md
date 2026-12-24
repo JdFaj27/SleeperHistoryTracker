@@ -77,12 +77,13 @@ The site's Data page lists exactly what was checked and what is missing for your
 | `importer/audit.mjs` | Independent check against Sleeper's official standings |
 | `importer/import.mjs` | Runs an import, merges with saved history, encrypts |
 | `site/js/engine.js` | Every statistic, with no display code |
+| `site/js/careers.js` | Legacy Score, Luck Index, Finals MVPs and player leaderboards. Only reads results from `engine.js` |
 | `site/js/historian.js` | Question answering |
 | `site/js/views.js`, `data.js`, `ui.js` | Pages and charts |
 | `importer/safe-error.mjs` | Keeps private details out of public logs |
 | `test/` | Simulated Sleeper league, automatic checks and the publishing safety check |
 
-`npm test` runs the checks. After an intended change to anything in `site` other than its data files, run `npm run seal` and commit `site-manifest.json`, or publishing will stop.
+`npm test` runs the checks. They include `test/baseline.json`, fingerprints of every original statistic, so an accidental change to an existing number fails. After an intended change to anything in `site` other than its data files, run `npm run seal` and commit `site-manifest.json`, or publishing will stop.
 
 GitHub Actions are pinned to exact commits and Node to an exact version. There are no other packages. To upgrade an action, replace its commit and the version beside it.
 

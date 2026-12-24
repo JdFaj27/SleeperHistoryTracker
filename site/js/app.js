@@ -1,7 +1,9 @@
 import { decryptJson } from './crypto.js';
 import { build, EMPTY_CORRECTIONS } from './engine.js';
 import { esc, hooks, tips } from './ui.js';
+import { extend } from './careers.js';
 import * as V from './views.js';
+import * as C from './views-careers.js';
 import { dataView } from './data.js';
 
 const root = document.getElementById('app');
@@ -9,7 +11,7 @@ const root = document.getElementById('app');
 // Remove any copy left behind by the first version of the site.
 for (const s of ['localStorage', 'sessionStorage']) { try { window[s].removeItem('league-hof-passcode'); } catch { /* storage is blocked */ } }
 const app = { db: null, L: null, passcode: null, draft: null, draftDirty: false,
-  rebuild(c) { app.L = build(app.db, c); },
+  rebuild(c) { app.L = extend(build(app.db, c)); },
   async archive() { const f = await file('archive'); if (!f || f.empty) throw new Error('No archive has been saved yet.'); return decryptJson(f, app.passcode); },
   lock() { app.passcode = app.db = app.L = app.draft = null; location.hash = ''; location.reload(); } };
 
@@ -18,15 +20,15 @@ async function file(name) {
   if (r.status === 404) return null; if (!r.ok) throw new Error('The league file could not be loaded. Check your connection and reload the page.');
   return r.json();
 }
-const NAV = [['managers', 'Managers'], ['rivalries', 'Rivalries'], ['records', 'Records'], ['seasons', 'Seasons'], ['drafts', 'Drafts'], ['hall', 'Hall of Fame'], ['analytics', 'Analytics'], ['ask', 'Ask'], ['data', 'Data']];
-const ROUTES = { '': V.home, managers: V.managers, manager: V.manager, rivalries: V.rivalries, rivalry: V.rivalry, records: V.records, seasons: V.seasons, season: V.season, drafts: V.drafts, hall: V.hall, analytics: V.analytics, ask: V.askView, data: (L, _a, _b, redraw) => dataView(L, app, redraw) };
-const PARENT = { manager: 'managers', rivalry: 'rivalries', season: 'seasons' };
+const NAV = [['managers', 'Managers'], ['rivalries', 'Rivalries'], ['records', 'Records'], ['seasons', 'Seasons'], ['drafts', 'Drafts'], ['hall', 'Hall of Fame'], ['legacy', 'Legacy'], ['players', 'Players'], ['analytics', 'Analytics'], ['ask', 'Ask'], ['data', 'Data']];
+const ROUTES = { '': V.home, managers: V.managers, manager: V.manager, rivalries: V.rivalries, rivalry: V.rivalry, records: V.records, seasons: V.seasons, season: V.season, drafts: V.drafts, hall: V.hall, legacy: C.legacyView, luck: C.luckView, finals: C.finalsView, players: C.playersView, player: C.playerView, analytics: V.analytics, ask: V.askView, data: (L, _a, _b, redraw) => dataView(L, app, redraw) };
+const PARENT = { manager: 'managers', rivalry: 'rivalries', season: 'seasons', player: 'players', luck: 'analytics', finals: 'hall' };
 
 function render(keep) {
   let parts; try { parts = location.hash.replace(/^#\/?/, '').split('/').map(decodeURIComponent); } catch { parts = ['']; }
   const [r, a, b] = parts, y = scrollY, view = ROUTES[r], redraw = () => render(true); hooks.length = 0;
   const main = document.getElementById('main'), open = keep ? [...main.querySelectorAll('details')].map((d) => d.open) : null, act = keep && document.activeElement?.name ? `[name="${document.activeElement.name}"]` : null;
-  try { main.innerHTML = view ? view(app.L, a, b, redraw) : '<h1>Page not found</h1><p><a href="#/">Go to the home page</a></p>'; } catch (e) { console.error(e); main.innerHTML = '<h1>This page hit a problem</h1><p>The rest of the site still works. Tell your commissioner which page you were on.</p>'; }
+  try { main.innerHTML = view ? (C.CAREER_PAGES.has(r) ? C.earlyNote(app.L) : '') + view(app.L, a, b, redraw) : '<h1>Page not found</h1><p><a href="#/">Go to the home page</a></p>'; } catch (e) { console.error(e); main.innerHTML = '<h1>This page hit a problem</h1><p>The rest of the site still works. Tell your commissioner which page you were on.</p>'; }
   hooks.splice(0).forEach((f) => f());
   document.querySelectorAll('.nav a').forEach((x) => { if (x.dataset.r === (PARENT[r] ?? r)) x.setAttribute('aria-current', 'page'); else x.removeAttribute('aria-current'); });
   document.querySelector('.nav').classList.remove('open'); document.getElementById('menu').setAttribute('aria-expanded', 'false');
