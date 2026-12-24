@@ -39,7 +39,7 @@ export function writer(ctx) {
   const vary = (name, list, seed) => { const start = parseInt(print([seed, date]).slice(0, 6), 16) % list.length; for (let i = 0; i < list.length; i++) { const k = (start + i) % list.length; if (!used.includes(`${name}${k}`) || i === list.length - 1) return { x: list[k], tpl: `${name}${k}` }; } };
   const asOf = (y, w) => ({ season: y, week: w });
   const article = (o) => ({ note: '', managers: [], players: [], ...o, managers: [...new Set(o.managers ?? [])].filter(Boolean).map((id) => ({ id, name: nameOf(id) })) });
-  const db1 = 'League database, checked against Sleeper’s official standings at the last import', sl = 'Sleeper, read twice on the morning of publication', site = 'This site’s own statistics, explained on their pages';
+  const db1 = 'League database, checked against Sleeper’s official standings at the last import', sl = FROM_SLEEPER, site = 'This site’s own statistics, explained on their pages';
 
   // ---- Trades -----------------------------------------------------------------------
   function trade(tx, y) {
@@ -169,8 +169,9 @@ export function writer(ctx) {
 
 // The finished article, as members read it and as it stays in the archive: plain words,
 // with the address of every fact kept beside them.
+export const FROM_SLEEPER = 'Sleeper, read twice on the day this was written';
 export function finish(a, id, date) {
   const facts = new Map(); for (const x of [a.headline, ...a.body.flatMap((b) => (b.rows ? b.rows.flat() : [b.x]))].flat()) if (typeof x !== 'string') facts.set(`${x.p}|${x.s}`, { p: x.p, s: x.s });
-  return { id, date, season: a.season, topic: a.topic, label: a.label, ...(a.confidence ? { confidence: a.confidence } : {}), ...(a.note ? { note: a.note } : {}), ...(a.asOf ? { asOf: a.asOf } : {}), title: textOf(a.headline), body: a.body.map((b) => (b.rows ? { kind: b.kind, head: b.head, rows: b.rows.map((r) => r.map(textOf)) } : { kind: b.kind, text: textOf(b.x) })),
+  return { id, date, season: a.season, topic: a.topic, label: a.label, ...(a.confidence ? { confidence: a.confidence } : {}), ...(a.note ? { note: a.note } : {}), ...(a.asOf ? { asOf: a.asOf } : {}), ...(a.sources.includes(FROM_SLEEPER) ? { read: date } : {}), title: textOf(a.headline), body: a.body.map((b) => (b.rows ? { kind: b.kind, head: b.head, rows: b.rows.map((r) => r.map(textOf)) } : { kind: b.kind, text: textOf(b.x) })),
     managers: a.managers, players: a.players, sources: a.sources, facts: [...facts.values()], key: a.key, covers: a.covers, type: a.cls, tpl: a.tpl, ...(a.week ? { week: a.week } : {}) };
 }

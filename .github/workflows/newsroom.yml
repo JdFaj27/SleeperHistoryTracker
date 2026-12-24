@@ -1,9 +1,12 @@
-# The League Newsroom. It runs ONLY when someone presses "Run workflow".
-# There is deliberately no schedule here, and no way to publish without reading a draft:
-# "approve" needs the code shown when that exact draft is opened.
+# The League Newsroom. Nothing here publishes on its own. "approve" needs the code shown
+# when that exact draft is opened, and a scheduled run can only make a draft.
 name: Newsroom
 
 on:
+  # DAILY CHECK: OFF. To turn it on, remove "# " from the start of the next three lines.
+  # schedule:
+  #   - cron: "15 11 * * *"
+  #     timezone: "America/New_York"
   workflow_dispatch:
     inputs:
       mode:
@@ -32,7 +35,7 @@ jobs:
     permissions:
       contents: write
     env:
-      MODE: ${{ inputs.mode }}
+      MODE: ${{ github.event_name == 'schedule' && 'draft' || inputs.mode }}
       BACKUP_DIR: ${{ github.workspace }}/../newsroom-backup
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -71,7 +74,7 @@ jobs:
 
   publish:
     needs: newsroom
-    if: inputs.mode != 'draft'
+    if: github.event_name == 'workflow_dispatch' && inputs.mode != 'draft'
     runs-on: ubuntu-24.04
     permissions:
       contents: read

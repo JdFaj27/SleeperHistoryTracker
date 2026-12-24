@@ -26,7 +26,7 @@ Seasons are stored by year and replaced, never added twice. Finished seasons are
 
 ## The Newsroom
 
-A private league newspaper. It runs only when someone presses **Actions > Newsroom > Run workflow**. No schedule is set.
+A private league newspaper. By default it runs only when someone presses **Actions > Newsroom > Run workflow**. A daily check is prepared but switched off.
 
 | Choice | What it does |
 |---|---|
@@ -39,7 +39,7 @@ A private league newspaper. It runs only when someone presses **Actions > Newsro
 **Every edition needs approval.** No choice publishes on its own.
 
 1. Run `draft`.
-2. Download the repository ZIP (**Code > Download ZIP**), unzip it, open `newsdesk/reader.html` in Chrome or Edge, and choose the `newsroom` folder.
+2. On GitHub, open `newsroom/draft.enc.json` and choose **Download raw file**. Open your saved copy of `newsdesk/reader.html` in Chrome or Edge and choose that file.
 3. Read the whole draft and copy its approval code.
 4. Run `approve` and paste the code.
 
@@ -78,13 +78,17 @@ The desk page shows nothing about the order until the season is complete.
 - **"The archive and its backup disagree":** don't run anything else. Compare both with an offline copy.
 - **Schedules switched off by GitHub:** GitHub does this in public repositories after 60 days without activity, and doesn't say what counts as activity. Don't rely on automatic commits to prevent it. Open Actions, select each workflow, choose **Enable workflow**, then **Run workflow**. This applies to **Update league** too.
 
-**If daily checks are ever approved,** they could prepare drafts only. Add this under `on:` in `.github/workflows/newsroom.yml`, change `inputs.mode` to `inputs.mode || 'draft'` in both places, and make the edit yourself so failure emails reach you. 11:15 AM Eastern is normally after the weekly import all year, though GitHub can delay either one.
+### The daily check (switched off)
 
-```yaml
-  schedule:
-    - cron: "15 11 * * *"
-      timezone: "America/New_York"
-```
+To turn it on, edit `.github/workflows/newsroom.yml` on GitHub and remove `# ` from the three marked lines. Make the edit yourself, because GitHub sends failure emails to whoever last changed the schedule. To turn it off, put the `# ` back.
+
+It runs once a day at 11:15 AM Eastern all year, and can only write a draft. It never publishes, updates the website, handles desk requests or changes the archive.
+
+- **The weekly import** runs Wednesdays at 14:23 UTC: 10:23 AM Eastern in daylight time, 9:23 AM in standard time. That leaves 52 or 112 minutes. GitHub can delay or drop either run.
+- **Late or failed import:** transactions are still covered. Statistics from an incomplete week are left out, and recaps and previews wait. The reader shows a warning. Missed recaps are written after the next successful import.
+- **Failed check:** nothing is saved. The next day covers the same news once.
+- **Unapproved drafts:** news that hasn't been published stays available for the next draft. Previews and status updates drop out once they're out of date.
+- **From February to August** the import doesn't run, so statistics stay as of the last one. Transactions and picks still come from Sleeper daily.
 
 To rebuild everything from a saved ZIP, see [RESTORE.md](RESTORE.md).
 

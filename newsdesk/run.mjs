@@ -5,10 +5,13 @@
 //   approve         publish that exact draft. Needs the code shown when the draft is read
 //   relock          move the archive to a new passcode
 //   rebuild-backup  recreate a missing backup from the verified originals
+// A scheduled run can only make a draft. It writes the draft and status files and nothing
+// else: no edition, no notice, no change to the website's files.
 // There is no mode that publishes without an approval code. Every edition needs one.
 // It never writes the league, archive or corrections files, and stops if they change.
 // Logs are public, so it prints fixed sentences only.
 import { readFile, readdir, rm } from 'node:fs/promises';
+import { appendFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { SafeError, guardProcess } from '../importer/safe-error.mjs';
@@ -54,14 +57,15 @@ function requestProblem(q, A, L) {
   return '';
 }
 
-export async function runNewsroom({ root, backup = null, leagueId, passcode, oldPasscode, mode = 'check', approval = '', base, gapMs, between, now = new Date(), codec = realCodec, step = async () => {}, log = () => {} }) {
+export async function runNewsroom({ root, backup = null, leagueId, passcode, oldPasscode, mode = 'check', approval = '', scheduled = false, base, gapMs, between, now = new Date(), codec = realCodec, step = async () => {}, log = () => {} }) {
   if (!MODES.includes(mode)) throw new SafeError('Unknown Newsroom mode.');
+  if (scheduled && mode !== 'draft') throw new SafeError('A scheduled run may only make a draft. Nothing was changed.');
   if ((passcode ?? '').trim().length < 12) throw new SafeError('LEAGUE_PASSCODE is missing or shorter than 12 characters.');
   const guard = await leaguePrint(root), open = codec.open, stop = (r) => { if (r.problems.length) throw new SafeError(`Newsroom stopped, nothing was published. ${r.problems[0]}`); };
   if (mode === 'relock') { const r = await relock(root, oldPasscode, passcode, { codec, step }); if (backup && r.count) await backUp(root, backup, passcode, { codec, newSet: true }); log('The Newsroom archive now uses the new passcode. Every item was checked.'); return { relocked: r.count }; }
 
   // 1. Nothing happens until both copies of the archive are proven intact.
-  const A = await openArchive(root, passcode, codec), first = await verifyAll(root, backup, passcode, { open, reading: false }); stop(first);
+  const A = await openArchive(root, passcode, codec), first = await verifyAll(root, backup, passcode, { open, reading: false }); stop(first); const startHead = headOf(A.ledger);
   if (backup && first.main.count && !first.back.set) { if (mode !== 'rebuild-backup') throw new SafeError('Newsroom stopped, nothing was published. The backup is missing. Run “rebuild-backup” after checking why.'); await backUp(root, backup, passcode, { codec }); log('The backup was rebuilt from the verified originals.'); return { rebuilt: true }; }
   if (mode === 'rebuild-backup') { log('The backup already exists and is intact.'); return { rebuilt: false }; }
   const source = (await readFile(new URL('./stories.mjs', import.meta.url), 'utf8')), date = eastern(now), status = structuredClone(A.status ?? { v: 1, startedAt: now.toISOString(), savedAt: null, checkedAt: null, held: {}, shownHeld: [], skips: [], desk: [], firstWeek: null });
@@ -75,7 +79,7 @@ export async function runNewsroom({ root, backup = null, leagueId, passcode, old
   if (!status.firstWeek) { const l = db.seasons.at(-1); status.firstWeek = { season: l.season, week: Math.max(1, ...l.weeks) }; }
 
   // 3. Commissioner requests.
-  const box = join(A.dir, 'inbox'); let handled = 0; const names = (await readdir(box).catch(() => [])).sort();
+  const box = join(A.dir, 'inbox'); let handled = 0; const names = scheduled ? [] : (await readdir(box).catch(() => [])).sort();
   for (const n of names) {
     let q = null; try { q = await open(await readFile(join(box, n), 'utf8'), passcode); } catch { /* reported below */ }
     const why = q ? requestProblem(q, A, L) : 'The request could not be opened with this passcode.';
@@ -111,9 +115,10 @@ export async function runNewsroom({ root, backup = null, leagueId, passcode, old
       await publish(saved.articles.map((a, i) => ({ ...a, id: `${date}-${i + 1}`, date })), approvalCode(saved)); await rm(draftFile);
     } else {
       const c = choose(passed, A.editions(), date, off), arts = c.articles.map((a, i) => finish(a, `${date}-${i + 1}`, date)); result.skipped = c.why;
+      const cov = coverage(db, live, db.seasons.at(-1).season), data = { read: date, season: db.seasons.at(-1).season, week: cov.week, behind: cov.behind }, sameData = (d) => d.data?.season === data.season && d.data.week === data.week && d.data.behind === data.behind;
       // The same news with every fact still true keeps the draft, so a code already read stays good.
-      if (arts.length && saved && current(saved) && covers(saved.articles) === covers(arts)) { result.kept = true; result.drafted = saved.articles.length; }
-      else if (arts.length) { await put(draftFile, await codec.lock({ v: 2, nonce: [...crypto.getRandomValues(new Uint8Array(16))].map((x) => x.toString(16).padStart(2, '0')).join(''), date, base: headOf(A.ledger), articles: arts }, passcode)); result.drafted = arts.length; }
+      if (arts.length && saved && current(saved) && sameData(saved) && covers(saved.articles) === covers(arts)) { result.kept = true; result.drafted = saved.articles.length; }
+      else if (arts.length) { await put(draftFile, await codec.lock({ v: 2, nonce: [...crypto.getRandomValues(new Uint8Array(16))].map((x) => x.toString(16).padStart(2, '0')).join(''), date, base: headOf(A.ledger), data, articles: arts }, passcode)); result.drafted = arts.length; }
       else { if (saved) { await rm(draftFile); result.dropped = true; } status.skips = [...status.skips.filter((s) => s.date !== date), { date, why: c.why }].slice(-30); }
     }
     async function publish(articles, code) { const y = live.current.league.season; await append(A, { id: `edition-${date}`, n: A.editions().length + 1, date, season: y, publishedAt: now.toISOString(), approval: code, articles }, 'edition', passcode, codec, step); result.published = articles.length; }
@@ -122,8 +127,9 @@ export async function runNewsroom({ root, backup = null, leagueId, passcode, old
   // 5. Save. Quiet days change no files, apart from one status note a week.
   status.checkedAt = date; status.shownHeld = Object.values(status.held).filter((h) => daysBetween(h.since, date) >= LIMITS.heldDays).map(({ topic, why, since }) => ({ topic, why, since }));
   const save = result.published || handled || heldChanged || (result.drafted && !result.kept) || result.dropped || !status.savedAt || daysBetween(status.savedAt, date) >= 7;
-  if (save) { status.savedAt = date; await saveStatus(A, status, passcode, codec); await step('status'); if (A.ledger.entries.length) await writeReading(A, passcode, codec); await step('reading'); await writeSums(root); await step('sums'); }
+  if (save) { status.savedAt = date; await saveStatus(A, status, passcode, codec); await step('status'); if (A.ledger.entries.length && !scheduled) await writeReading(A, passcode, codec); await step('reading'); await writeSums(root); await step('sums'); }
   stop(await verifyAll(root, backup, passcode, { open }));
+  if (scheduled && (headOf(A.ledger) !== startHead || result.published)) throw new SafeError('A scheduled run tried to change the archive. Do not save this run.');
   if (await leaguePrint(root) !== guard) throw new SafeError('League data changed during the Newsroom run. Do not save this run.');
   result.saved = !!save; log(result.published ? 'Checks passed. A new edition was saved.' : result.kept ? 'Checks passed. The saved draft is still current, so its code has not changed.' : result.drafted ? 'Checks passed. A draft is ready to read. It is not on the site.' : handled ? 'Checks passed. Commissioner requests were handled.' : 'Checks passed. Nothing to publish today.');
   return result;
@@ -132,5 +138,5 @@ export async function runNewsroom({ root, backup = null, leagueId, passcode, old
 if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
   const stop = guardProcess('Newsroom stopped: '), e = process.env, root = fileURLToPath(new URL('..', import.meta.url));
   if (process.argv[2] === 'backup') backUp(root, resolve(e.BACKUP_DIR), e.LEAGUE_PASSCODE).then(() => console.log('Backup checked and up to date.')).catch(stop);
-  else runNewsroom({ root, backup: e.BACKUP_DIR ? resolve(e.BACKUP_DIR) : null, leagueId: e.LEAGUE_ID?.trim(), passcode: e.LEAGUE_PASSCODE, oldPasscode: e.LEAGUE_PASSCODE_OLD || undefined, mode: e.MODE, approval: e.APPROVAL_CODE, base: e.SLEEPER_BASE, gapMs: e.SLEEPER_BASE ? 0 : undefined, between: e.SLEEPER_BASE ? 0 : undefined, log: (x) => console.log(x) }).catch(stop);
+  else runNewsroom({ root, backup: e.BACKUP_DIR ? resolve(e.BACKUP_DIR) : null, leagueId: e.LEAGUE_ID?.trim(), passcode: e.LEAGUE_PASSCODE, oldPasscode: e.LEAGUE_PASSCODE_OLD || undefined, mode: e.MODE, approval: e.APPROVAL_CODE, scheduled: e.GITHUB_EVENT_NAME === 'schedule', base: e.SLEEPER_BASE, gapMs: e.SLEEPER_BASE ? 0 : undefined, between: e.SLEEPER_BASE ? 0 : undefined, log: (x) => { console.log(x); if (e.GITHUB_STEP_SUMMARY) appendFileSync(e.GITHUB_STEP_SUMMARY, `${x}\n`); } }).catch(stop);
 }

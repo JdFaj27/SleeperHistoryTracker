@@ -16,8 +16,11 @@ export function checkPicks({ db, live }) {
   // Roster numbers must still mean the same managers when a new season's league is created.
   if (saved.season !== y) for (const t of saved.teams) { const r = cur.rosters.find((q) => q.roster_id === t.roster); if (r && r.owner_id && r.owner_id !== t.manager) problems.push('A team’s manager changed between seasons.'); }
   const base = ownership(rs, years, saved.tradedPicks ?? []); problems.push(...base.problems);
-  const known = new Set(saved.tx.map((t) => t.id)), since = live.leagues.flatMap((l) => l.tx).filter((t, i, a) => t.status === 'complete' && t.draft_picks?.length && !known.has(t.transaction_id) && a.findIndex((q) => q.transaction_id === t.transaction_id) === i).map((t) => ({ at: t.status_updated ?? t.created, picks: t.draft_picks.map((p) => ({ season: String(p.season), rd: p.round, orig: p.roster_id, from: p.previous_owner_id, to: p.owner_id })) }));
-  const then = replay(base.picks, since); problems.push(...then.problems); if (!sameOwners(then.picks, now.picks)) problems.push('Sleeper’s pick list has a change that no completed trade explains.');
+  // The saved list already includes trades made before it was saved, even ones the import
+  // filed under another season, so both readings are tried. One must explain every pick.
+  const known = new Set(db.seasons.flatMap((q) => q.tx.map((t) => t.id))), cut = Date.parse(db.updatedAt ?? 0) || 0, all = live.leagues.flatMap((l) => l.tx).filter((t, i, a) => t.status === 'complete' && t.draft_picks?.length && !known.has(t.transaction_id) && a.findIndex((q) => q.transaction_id === t.transaction_id) === i).map((t) => ({ at: t.status_updated ?? t.created, picks: t.draft_picks.map((p) => ({ season: String(p.season), rd: p.round, orig: p.roster_id, from: p.previous_owner_id, to: p.owner_id })) }));
+  const fits = (l) => { const then = replay(base.picks, l); return !then.problems.length && sameOwners(then.picks, now.picks); };
+  if (!fits(all) && !fits(all.filter((t) => t.at > cut))) problems.push('Sleeper’s pick list has a change that no completed trade explains.');
   return { ok: !problems.length, problems: [...new Set(problems)], picks: now.picks, years };
 }
 
@@ -49,7 +52,8 @@ export function validate(a, { lookup, source, live, db, picksOk }) {
     if (!c || !said || (a.topic === 'recap' ? a.asOf.week > c.week : c.behind || a.asOf.week !== c.week)) return no('dated');
   }
   if (a.needsPicks && !picksOk) return no('picks');
-  if (a.needsDb) { const s = db.seasons.find((q) => q.season === a.needsDb), d = (s?.audit ?? []).filter((q) => ['fail', 'missing'].includes(q.level) && !/^(Player points|NFL-wide)/.test(q.check)); if (!s || d.length || db.audit?.some((q) => q.level === 'fail')) return no('database'); }
+  // Gaps that don't touch scores or results don't count. Transactions are read live.
+  if (a.needsDb) { const s = db.seasons.find((q) => q.season === a.needsDb), d = (s?.audit ?? []).filter((q) => ['fail', 'missing'].includes(q.level) && !/^(Player points|NFL-wide|Transactions$)/.test(q.check)); if (!s || d.length || db.audit?.some((q) => q.level === 'fail')) return no('database'); }
   return { ok: true };
 }
 

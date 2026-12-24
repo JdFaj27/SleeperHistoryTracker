@@ -14,6 +14,7 @@ function base(live, seed) { const k = `${live}:${seed}`; if (!cache.has(k)) cach
 
 // events: [{on, trade|move|edit|injury|renew|draft}] applied when their day has come.
 export function worldOn(date, { events = [], seed = 7 } = {}) {
+  if (date >= '2027-09-08') return secondSeason(date, { events, seed });
   const wk = Math.max(1, weekOn(date)), W = base(Math.min(17, wk), seed), L = W.leagues[LEAGUE], over = wk >= 17, months = date >= '2027-01-06';
   L.league.settings.type = 2; L.league.total_rosters = 8; W.players = copy(W.players);
   W.state = { season: '2026', league_season: '2026', week: Math.min(18, wk), season_type: months ? 'off' : 'regular' };
@@ -41,13 +42,25 @@ export function worldOn(date, { events = [], seed = 7 } = {}) {
   L.tradedPicks = [...own.values()]; if (N) N.tradedPicks = L.tradedPicks; if (L.drafts[0]) L.drafts[0].season = '2026';
   return W;
 }
+// The next season in the renewed league: same managers, a finished rookie draft, new games.
+const W2 = Date.UTC(2027, 8, 8);
+function secondSeason(date, { events, seed }) {
+  const old = worldOn('2027-09-07', { events, seed }), wk = Math.floor((Date.parse(`${date}T12:00:00Z`) - W2) / (7 * DAY)) + 1, B = makeWorld({ from: 2027, to: 2027, liveWeek: Math.min(16, wk), seed, trades: true }), N = B.leagues[NEXT], was = old.leagues[NEXT], last = Math.max(0, ...Object.keys(N.matchups).map(Number));
+  N.league = { ...N.league, status: 'in_season', previous_league_id: LEAGUE, total_rosters: 8, settings: { ...N.league.settings, type: 2 } }; N.users = was.users; N.rosters.forEach((r, i) => { r.owner_id = was.rosters[i].owner_id; r.players = last ? N.matchups[last].find((m) => m.roster_id === r.roster_id).players.slice() : N.picks.filter((p) => p.roster_id === r.roster_id).map((p) => p.player_id); });
+  N.drafts = [{ ...was.drafts[0], status: 'complete' }]; if (wk > last) { const a = [1, ...Array.from({ length: 7 }, (_, i) => 2 + ((i + wk) % 7))]; N.matchups[wk] = [0, 1, 2, 3].flatMap((i) => [a[i], a[7 - i]].map((r) => ({ roster_id: r, matchup_id: i + 1, starters: [], players: N.rosters[r - 1].players, starters_points: [], players_points: {}, points: 0, custom_points: null }))); }
+  const own = new Map(was.tradedPicks.map((p) => [`${p.season}-${p.round}-${p.roster_id}`, p])); for (const l of Object.values(N.transactions)) for (const t of l) if (t.status === 'complete') for (const p of t.draft_picks ?? []) own.set(`${p.season}-${p.round}-${p.roster_id}`, p); N.tradedPicks = [...own.values()];
+  return { ...B, leagues: { [LEAGUE]: old.leagues[LEAGUE], [NEXT]: N }, stats: { ...old.stats, ...B.stats }, state: { season: '2027', league_season: '2027', week: wk, season_type: 'regular' } };
+}
 export function serveWorld(W) { const h = handler(W); return (p) => { const m = p.match(/^\/league\/(\d+)\/traded_picks$/); if (m) return W.leagues[m[1]]?.tradedPicks; if (p === '/draft/d2027') return W.leagues[NEXT]?.drafts[0]; return h(p); }; }
 export async function startWorld(get) { // get() returns the world, so the day can move on while the server runs
   const S = { hits: 0, tweak: null, calls: [] }, srv = http.createServer((q, s) => { S.hits++; const p = q.url.split('?')[0]; S.calls.push(`${q.method} ${p}`); let v = serveWorld(get())(p); if (S.tweak) v = S.tweak(p, v, S.hits); if (v === undefined) { s.writeHead(404); return s.end('null'); } s.writeHead(200, { 'content-type': 'application/json' }); s.end(typeof v === 'string' && v.startsWith('RAW') ? v.slice(3) : JSON.stringify(v)); });
   await new Promise((r) => srv.listen(0, '127.0.0.1', r)); return Object.assign(S, { base: `http://127.0.0.1:${srv.address().port}`, close: () => srv.close() });
 }
 // What the weekly import would have saved on that day.
-export function dbOn(date, o) {
+// The import keeps a finished season exactly as it first saved it. renewed: true is an
+// import run by hand after the league was renewed but before its season began.
+export function dbOn(date, o = {}) {
+  if (date > '2027-01-06') { const first = dbOn('2027-01-06', o), W = worldOn(date, o), N = W.leagues[NEXT]; if (!N || (!o.renewed && date < '2027-09-08')) return first; const s = transformSeason({ ...N, extraUsers: [], drafts: [{ draft: N.drafts[0], picks: N.picks }] }, { state: W.state, players: W.players, stats: W.stats['2027'] ?? {} }); s.audit = auditSeason({ ...N, tradedPicks: N.tradedPicks, extraUsers: [], drafts: [] }, s, W.state); for (const p of s._keep) if (W.players[p]) first.players[p] ??= { n: W.players[p].position === 'DEF' ? `${W.players[p].first_name} ${W.players[p].last_name}` : W.players[p].full_name, p: W.players[p].position, t: '' }; delete s._keep; return { ...first, seasons: [...first.seasons, s], updatedAt: `${date}T14:00:00Z` }; }
   const W = worldOn(date, o), rows = Object.values(W.leagues).filter((l) => l.league.status !== 'pre_draft').map((l) => ({ ...l, extraUsers: [], drafts: [{ draft: l.drafts[0], picks: l.picks }] })), seasons = rows.map((r) => { const s = transformSeason(r, { state: W.state, players: W.players, stats: W.stats[r.league.season] ?? {} }); s.audit = auditSeason(r, s, W.state); return s; }), players = {};
   for (const s of seasons) { for (const p of s._keep) if (W.players[p]) players[p] = { n: W.players[p].position === 'DEF' ? `${W.players[p].first_name} ${W.players[p].last_name}` : W.players[p].full_name, p: W.players[p].position, t: '' }; delete s._keep; }
   return { schema: 1, name: 'Demo League', seasons, managers: managersFrom(rows), players, audit: [], updatedAt: `${date}T14:00:00Z` };
