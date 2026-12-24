@@ -4,7 +4,7 @@
 //
 // The order rules themselves stay in draft-order.js, which the Newsroom also uses. This file
 // only reads them. It adds a projection, always labeled provisional, for slots still open.
-import { draftOrder, ownership, pickYears, replay, sameOwners, standings, ROUNDS } from './draft-order.js';
+import { draftOrder, ownership, pickYears, replay, sameOwners, standings, ROUNDS, YEARS } from './draft-order.js';
 import { pickList } from './mock-engine.js';
 
 // firstRookieDraft: 2026 was the startup draft. Rookie drafts begin in 2027.
@@ -54,11 +54,25 @@ export function projectedOrder(L, decision = null) {
   return { ready: true, season: s.season, for: real.for, slots, notes, settled, regularDone: !!s.regularComplete, week: s.weeks.at(-1), asOf: L.updatedAt };
 }
 
+// The league as it stands now. After Sleeper renews a league, the new season has teams and
+// traded picks but no games or draft yet, so the statistics leave it out. Picks must not:
+// they come from the newest season in the league file.
+export function currentLeague(L) {
+  const all = [...L.db.seasons].filter((s) => s.teams?.length).sort((a, b) => a.season - b.season), now = all.at(-1); if (!now) return null;
+  const real = (id) => { const seen = new Set(); while (L.corrections.merge[id] && !seen.has(id)) { seen.add(id); id = L.corrections.merge[id]; } return id; }, team = new Map(now.teams.map((t) => [t.roster, real(t.manager)]));
+  // A manager whose team number changed would make old slots and new picks disagree.
+  const old = all.at(-2), moved = !!old && now.teams.some((t) => old.teams.some((o) => real(o.manager) === real(t.manager) && o.roster !== t.roster) && !old.teams.some((o) => o.roster === t.roster && real(o.manager) === real(t.manager)));
+  return { all, now, moved, who: (r) => team.get(r) };
+}
+
 // Three years of picks and who owns them now, checked against the trades on record.
 export function pickOwners(L) {
-  const s = [...L.seasons].reverse().find((x) => x.teams.length); if (!s) return null;
-  const drafted = s.drafts.some((d) => d.status === 'complete'), years = pickYears(s.season, drafted), rs = s.teams.map((t) => t.roster), now = ownership(rs, years, s.tradedPicks ?? []), problems = [...new Set(now.problems)];
-  const trades = L.seasons.flatMap((x) => x.tx.filter((t) => t.type === 'trade' && t.picks?.length).map((t) => ({ at: t.at, picks: t.picks.map((p) => ({ ...p, season: String(p.season) })) })));
+  const C = currentLeague(L); if (!C) return null; const s = C.now, traded = s.tradedPicks ?? [], drafted = (s.drafts ?? []).some((d) => d.status === 'complete'), years = pickYears(s.season, drafted);
+  // Three years ahead can reach one season past the next three drafts until this year's draft
+  // is held. That year is added only when Sleeper lists a trade in it.
+  const far = String(+s.season + YEARS); if (!years.includes(far) && traded.some((p) => String(p?.season) === far)) years.push(far);
+  const rs = s.teams.map((t) => t.roster), now = ownership(rs, years, traded), problems = [...new Set(now.problems)]; if (C.moved) problems.push('Sleeper’s team numbers changed when the league renewed, so pick owners may be matched to the wrong team.');
+  const trades = C.all.flatMap((x) => (x.tx ?? []).filter((t) => t.type === 'trade' && t.picks?.length).map((t) => ({ at: t.at, picks: t.picks.map((p) => ({ ...p, season: String(p.season) })) })));
   const check = replay(ownership(rs, years, []).picks, trades.map((t) => ({ ...t, picks: t.picks.filter((p) => years.includes(p.season)) })));
   if (!problems.length && (check.problems.length || !sameOwners(now.picks, check.picks))) problems.push('Sleeper’s pick owners don’t match the trades on record. A trade may have been made while the league wasn’t being imported.');
   return { season: s.season, years, rosters: rs, picks: now.picks, problems, traded: [...now.picks.values()].filter((p) => p.owner !== p.orig).length };

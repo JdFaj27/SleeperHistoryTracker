@@ -145,7 +145,9 @@ Rings are stored in a shared award format (`site/js/awards.js`) that later award
 
 **How the model picks:** each player has a value from 0 to 100. Team need and scarcity add a limited number of points, so need can swap similar players but can't lift one past a clearly better player.
 
-Pick owners are only as current as the last import. The import doesn't run from February to August, so offseason pick trades won't appear.
+Pick owners are only as current as the last import, and no import is scheduled from February to August. Once the league is renewed in Sleeper, pick owners, rosters and team needs come from the new season as soon as an import includes it, even before its first game. The new third year of picks appears after that year's rookie draft, or sooner if one of those picks is traded.
+
+A live mock keeps the settings it started with. Choose **Start over** to use new ones.
 
 | File | What it does |
 |---|---|
