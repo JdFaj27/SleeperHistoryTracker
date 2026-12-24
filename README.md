@@ -135,7 +135,22 @@ Rings are stored in a shared award format (`site/js/awards.js`) that later award
 
 **Moves > Draft Center** runs mock drafts for the three-round rookie draft. Mocks are made in your browser, kept in memory only and never saved as league history.
 
-**The rookies are made up for now.** They have names like "WR Alpha" so nobody mistakes them for real prospects. No outside service is contacted.
+**The rookies are real 2027 prospects, kept by hand.** No outside service is contacted. The made-up class is used only in tests.
+
+### The rookie database
+
+| File | What it holds |
+| --- | --- |
+| `site/js/prospects.js` | Facts: permanent ID, name, position, college, class, dated draft status, honors, sources |
+| `site/js/boards.js` | Opinions: every published ranking version, oldest first |
+| `site/js/rookie-board.js` | The board format, checks, comparisons and the starter formula |
+
+- **Updating rankings:** in **Rookie rankings**, choose **Make your own order**, move players, then **Download this board**. Add the result to `boards.js` as a new version with a new date, and add its fingerprint to `test/rookie-board.mjs`. Never edit an old version: a test fails if one changes.
+- **Updating a player:** add a new dated line to his `status`. Set it to `returning` and he leaves the mocks but keeps his history.
+- **Three separate opinions:** talent rank, fantasy rank (one for one-quarterback leagues, one for two) and projected NFL range.
+- **Other managers:** every board records whose it is, so a manager's own board uses the same format. Saving one for everybody needs somewhere to store it, which isn't built.
+- **Where facts may come from:** Wikipedia (CC BY-SA 4.0, credited on the page), schools, awards and single facts from news reports. Don't copy another site's rankings, grades or tables.
+- **These files are public.** Anyone who finds this repository can read them. Never put league information in them.
 
 - **Live mock draft:** draft for one or more teams while the model picks for the rest.
 - **Randomized mocks:** every mock has a code, such as `481203-15.10.50-6B4C6`. It holds the mock number, the settings and a short check on the players and order. Opening the code rebuilds the same mock.

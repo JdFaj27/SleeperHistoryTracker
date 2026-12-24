@@ -1,12 +1,14 @@
 // Where rookie values come from. Every source is optional: the mock engine only ever sees
 // the blended list. Nothing here contacts any service. A later stage would hand in readings
 // that were already saved: { source, asOf, values: { playerId: { oneQb, twoQb } } }.
-export const KINDS = { verified: 'Verified', projection: 'Projection', model: 'Model estimate', commissioner: 'Commissioner entry', market: 'Trade-market value', sample: 'Made up for practice' };
+export const KINDS = { verified: 'Verified', projection: 'Projection', model: 'Model estimate', commissioner: 'Commissioner entry', market: 'Trade-market value', sample: 'Made up for practice', starter: 'Starter order from a formula', own: 'Your own order' };
 export const SOURCES = {
   sample: { name: 'Practice class', kind: 'sample', credit: null },
   rosteraudit: { name: 'RosterAudit', kind: 'market', credit: { text: 'Values by RosterAudit.com', href: 'https://rosteraudit.com' } },
   dynastydealer: { name: 'Dynasty Dealer', kind: 'market', credit: { text: 'Values by Dynasty Dealer', href: 'https://www.dynastydealer.com' } },
-  commissioner: { name: 'Commissioner board', kind: 'commissioner', credit: null } };
+  commissioner: { name: 'Commissioner board', kind: 'commissioner', credit: null },
+  starter: { name: 'League board', kind: 'starter', own: true, credit: null },
+  mine: { name: 'Your board', kind: 'own', own: true, credit: null } };
 
 // players: [{id, name, pos}]. Each source is put on the same 0 to 100 scale, then averaged by
 // weight over the sources that cover a player. A player nobody covers is left out, not guessed.
