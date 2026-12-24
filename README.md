@@ -131,6 +131,29 @@ Rings are stored in a shared award format (`site/js/awards.js`) that later award
 - **NFL games played:** a score other than zero proves a player took the field. A zero stays unknown.
 - **Offseason moves:** the import doesn't run from February to August, and a finished season is reused as saved. A change of team without a transaction is shown as exactly that.
 
+## Draft Center
+
+**Moves > Draft Center** runs mock drafts for the three-round rookie draft. Mocks are made in your browser, kept in memory only and never saved as league history.
+
+**The rookies are made up for now.** They have names like "WR Alpha" so nobody mistakes them for real prospects. No outside service is contacted.
+
+- **Live mock draft:** draft for one or more teams while the model picks for the rest.
+- **Randomized mocks:** every mock has a code, such as `481203-15.10.50-6B4C6`. It holds the mock number, the settings and a short check on the players and order. Opening the code rebuilds the same mock.
+- **Simulation results:** 10 to 10,000 mocks, with 1,000 as the default.
+- **Draft pick tracker:** the next order and three years of pick owners. Each slot is marked **Confirmed**, **Set by results**, **Projected** or **Needs a decision**. The Newsroom keeps its own rule and still hides an unfinished order.
+- **Historical results:** rookie drafts from 2027 on. The 2026 draft was the startup draft and isn't counted.
+
+**How the model picks:** each player has a value from 0 to 100. Team need and scarcity add a limited number of points, so need can swap similar players but can't lift one past a clearly better player.
+
+Pick owners are only as current as the last import. The import doesn't run from February to August, so offseason pick trades won't appear.
+
+| File | What it does |
+|---|---|
+| `site/js/mock-engine.js` | The mock engine. It knows nothing about this league |
+| `site/js/draft-rules.js` | This league's order, picks and team needs, handed to the engine |
+| `site/js/rookie-sources.js` | Optional ranking sources and their credit links |
+| `site/js/sample-rookies.js` | The made-up class |
+
 ## Correct something
 
 On the site, open **Data > Commissioner corrections**. You can set real names, merge two accounts, record a mid-season handover, fix a score or final place, and give awards. Then download the corrections file and upload it to `site/data`, replacing the old one. Sleeper's own data is never overwritten.
@@ -199,10 +222,10 @@ The site's Data page lists exactly what was checked and what is missing for your
 | `importer/safe-error.mjs` | Keeps private details out of public logs |
 | `test/` | Simulated Sleeper league, automatic checks and the publishing safety check |
 
-`npm test` runs the checks, including `test/careers.mjs` and `test/newsroom.mjs`. They include `test/baseline.json`, fingerprints of every original statistic, so an accidental change to an existing number fails. After an intended change to anything in `site` other than its data files, run `npm run seal` and commit `site-manifest.json`, or publishing will stop.
+`npm test` runs the checks, including `test/careers.mjs`, `test/draft-center.mjs` and `test/newsroom.mjs`. They include `test/baseline.json`, fingerprints of every original statistic, so an accidental change to an existing number fails. After an intended change to anything in `site` other than its data files, run `npm run seal` and commit `site-manifest.json`, or publishing will stop.
 
 GitHub Actions are pinned to exact commits and Node to an exact version. There are no other packages. To upgrade an action, replace its commit and the version beside it.
 
- To preview with made-up data: `node test/demo.mjs preview`, then `node test/serve.mjs preview`, passcode `demo league passcode`. `node test/demo-careers.mjs preview` does the same with a made-up dynasty league.
+ To preview with made-up data: `node test/demo.mjs preview`, then `node test/serve.mjs preview`, passcode `demo league passcode`. `node test/demo-careers.mjs preview` does the same with a made-up dynasty league. `node test/demo-draft.mjs preview` adds traded picks for the Draft Center.
 
 To add another platform or sport, write a new client and transform that produce the same season record. The rest of the site only reads that record.
