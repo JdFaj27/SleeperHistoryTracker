@@ -1,7 +1,7 @@
 {
   "note": "Approved website code. After an intended change run: npm run seal",
   "files": {
-    "css/app.css": "e1504b5aae9bb80aa73274c4f884757f332c29f9241593758d0bf3d24093189d",
+    "css/app.css": "236bad7b992288495fcec635a5a70f45acbccce59b362dcba515ec72da2fc9e2",
     "index.html": "045cd6c8b09f164dd4d0ad0f6acb2ab79b248be8934b9cf7f0bffe3326147f03",
     "js/app.js": "9c08dc4108599fd424d3a1187be44cac5c2b6fcf6c02ae82ccfde4f998f573b7",
     "js/awards.js": "b4415c1657b412099e41e2360d767d74db52137717fde876cccded8e32378b2c",

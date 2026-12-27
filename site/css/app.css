@@ -162,3 +162,4 @@ input[type=date]{background:var(--bg);border:1px solid #54707f;border-radius:4px
 .why-btn{all:unset;display:inline-grid;place-items:center;min-width:32px;min-height:32px;margin:-6px 0 -6px 2px;color:var(--link);cursor:pointer;vertical-align:middle}.why-btn .why-i{width:17px;height:17px;font-size:.7rem}.why-btn:hover .why-i{background:var(--link);color:var(--bg)}.why-btn:focus-visible{outline:3px solid var(--gold);border-radius:4px}th .why-btn{all:unset;display:inline-grid;place-items:center;min-width:26px;min-height:26px;margin:-6px -4px -6px 1px;color:var(--link);cursor:pointer;vertical-align:middle}th .why-btn:focus-visible{outline:3px solid var(--gold)}
 .why{scroll-margin-top:76px}.show-s{display:none}@media(max-width:600px){.why-body .show-s{display:block}}
 @media(max-width:360px){.hb{padding-right:16px}}
+#main:focus-visible{outline:none}
