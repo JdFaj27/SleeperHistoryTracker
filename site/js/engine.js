@@ -8,6 +8,8 @@ const by = (f, dir = -1) => (a, b) => { const x = f(a), y = f(b); return x === y
 const clamp = (x, lo = 0, hi = 100) => Math.max(lo, Math.min(hi, x));
 const median = (v) => { const s = [...v].sort((a, b) => a - b), n = s.length; return n % 2 ? s[(n - 1) / 2] : (s[n / 2 - 1] + s[n / 2]) / 2; };
 
+// The league's first draft filled whole rosters. Later drafts are rookies only, so the two are never compared.
+export const STARTUP_DRAFT = 2026;
 export const MIN_GAMES = 10;
 export const EMPTY_CORRECTIONS = { names: {}, merge: {}, ownership: [], scores: [], finishes: [], awards: [] };
 export const DEFAULT_WEIGHTS = { titles: 30, win: 20, allPlay: 20, playoffs: 15, scoring: 15 };
@@ -278,9 +280,9 @@ export function build(db, corrections = {}) {
     }
     if (s.complete) {
       const ch = gs.filter((g) => g.type === 'playoff' && g.prob[g.l] > 0.5).sort(by((g) => g.prob[g.l]))[0]; if (ch) add('choke', 'Biggest choke', { m: ch.l, m2: ch.w, wk: ch.wk, why: `Lost the ${ch.label.toLowerCase()} as a ${pct(ch.prob[ch.l])} favorite` });
-      if (d?.graded) { const a = d.managers[0], z = d.managers.at(-1); add('draft', 'Best draft', { m: a.m, why: `Grade ${a.grade}, ${signed(a.val)} points of value` }); add('baddraft', 'Worst draft', { m: z.m, why: `Grade ${z.grade}, ${signed(z.val)} points of value` }); }
+      if (d?.graded) { const a = d.managers[0], z = d.managers.at(-1); const first = +d.season === STARTUP_DRAFT, of = first ? ' startup draft' : ' draft', only = first ? '. Judges the startup draft only' : ''; add('draft', `Best${of}`, { m: a.m, why: `Grade ${a.grade}, ${signed(a.val)} points of value${only}` }); add('baddraft', `Worst${of}`, { m: z.m, why: `Grade ${z.grade}, ${signed(z.val)} points of value${only}` }); }
     }
-    for (const a of c.awards.filter((x) => String(x.season) === season)) { const i = out.findIndex((x) => x.title.toLowerCase() === a.title.toLowerCase()); const row = { season, key: 'manual', title: a.title, m: real(a.manager), why: a.note || 'Awarded by the commissioner', manual: true }; if (i >= 0) out[i] = row; else out.push(row); }
+    for (const a of c.awards.filter((x) => String(x.season) === season)) { const same = (t) => t.toLowerCase().replace('startup draft', 'draft'), i = out.findIndex((x) => same(x.title) === same(a.title)); const row = { season, key: 'manual', title: a.title, m: real(a.manager), why: a.note || 'Awarded by the commissioner', manual: true }; if (i >= 0) out[i] = row; else out.push(row); }
     return out;
   }
 

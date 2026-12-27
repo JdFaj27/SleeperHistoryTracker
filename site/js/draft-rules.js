@@ -4,12 +4,13 @@
 //
 // The order rules themselves stay in draft-order.js, which the Newsroom also uses. This file
 // only reads them. It adds a projection, always labeled provisional, for slots still open.
+import { STARTUP_DRAFT } from './engine.js';
 import { countedStrength } from './strength.js';
 import { draftOrder, ownership, pickYears, replay, sameOwners, standings, ROUNDS, YEARS } from './draft-order.js';
 import { pickList } from './mock-engine.js';
 
 // firstRookieDraft: 2026 was the startup draft. Rookie drafts begin in 2027.
-export const LEAGUE = { teams: 8, rounds: ROUNDS, type: 'linear', firstRookieDraft: 2027, startupDraft: 2026 };
+export const LEAGUE = { teams: 8, rounds: ROUNDS, type: 'linear', firstRookieDraft: 2027, startupDraft: STARTUP_DRAFT };
 export const STATUS = { confirmed: 'Confirmed', results: 'Set by results', projected: 'Projected', decision: 'Needs a decision' };
 export const isRookieDraft = (d) => +d.season >= LEAGUE.firstRookieDraft && d.rounds === LEAGUE.rounds;
 const FLEX = { FLEX: ['RB', 'WR', 'TE'], SUPER_FLEX: ['QB', 'RB', 'WR', 'TE'], REC_FLEX: ['WR', 'TE'], WRRB_FLEX: ['RB', 'WR'], WRRB_WRT: ['RB', 'WR'], IDP_FLEX: ['DL', 'LB', 'DB'] }, SKIP = new Set(['BN', 'IR', 'TAXI']);

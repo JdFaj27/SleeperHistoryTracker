@@ -16,6 +16,25 @@ const args = process.argv.slice(2), full = args.includes('--full') || process.en
 const dataDir = resolve(process.env.DATA_DIR ?? `${here}/../site/data`);
 const files = { db: `${dataDir}/league.enc.json`, raw: `${dataDir}/archive.enc.json`, fix: `${dataDir}/corrections.enc.json` };
 
+// Stops the import when Sleeper's reply leaves teams out. It runs before anything is written, so the
+// saved files stay exactly as they were. This matters most for the import that finishes a season,
+// because finished seasons are not downloaded again. Messages hold counts only, never names or IDs.
+const SAFE = 'Nothing was saved, and the existing league files are unchanged. Run “Update league” again later.';
+const idsIn = (rows) => new Set((Array.isArray(rows) ? rows : []).map((x) => x?.roster_id).filter(Number.isInteger));
+const teamsDue = (raw, prev) => Math.max(1, Number.isInteger(raw.league.total_rosters) ? raw.league.total_rosters : 0, prev?.teams.length ?? 0);
+export function checkTeams(raw, prev) {
+  const got = idsIn(raw.rosters), due = teamsDue(raw, prev), lost = (prev?.teams ?? []).filter((t) => !got.has(t.roster)).length;
+  if (got.size < due || lost) throw new SafeError(`Sleeper left ${Math.max(due - got.size, lost)} of ${due} teams out of a season. ${SAFE}`, { code: 'TEAMS_MISSING' });
+}
+// Every finished week needs a score line for every team. A gap that was already saved is let through, so
+// a week Sleeper lost for good can't block imports, but it can never get wider. A season being saved for the
+// first time has nothing to protect: its gaps are labeled on the site, as before.
+export function checkWeeks(raw, prev, prevRaw) {
+  if (!prev) return; const due = teamsDue(raw, prev);
+  const bad = Object.keys(raw.matchups).filter((w) => { const now = idsIn(raw.matchups[w]).size, was = prevRaw?.matchups?.[w]; return now < due && !(was && now >= idsIn(was).size); });
+  if (bad.length) throw new SafeError(`Sleeper left teams out of ${bad.length} finished week${bad.length > 1 ? 's' : ''}. ${SAFE}`, { code: 'TEAMS_MISSING' });
+}
+
 export async function runImport({ leagueId, passcode, oldPasscode, base, full = false, log = console.log, gapMs }) {
   if (!/^\d{6,25}$/.test(leagueId ?? '')) throw new SafeError('LEAGUE_ID is missing or is not a Sleeper league number.');
   if ((passcode ?? '').trim().length < MIN_PASSCODE) throw new SafeError(`LEAGUE_PASSCODE is missing or shorter than ${MIN_PASSCODE} characters.`);
@@ -40,10 +59,11 @@ export async function runImport({ leagueId, passcode, oldPasscode, base, full = 
   for (const { league, brokenLink } of chain) {
     const prev = seasons.get(String(league.season));
     if (!full && prev?.complete && prev.schema === SCHEMA && prev.leagueId === league.league_id) { kept++; continue; }
-    const raw = await api.season(league, state); raw.brokenLink = brokenLink;
+    const raw = await api.season(league, state); raw.brokenLink = brokenLink; checkTeams(raw, prev);
     const stats = {}; for (const w of Object.keys(raw.matchups)) stats[w] = await api.weekStats(league.season, w);
     const s = transformSeason(raw, { state, players, stats });
     if (prev && s.games.length < prev.games.length) { refused++; log('Sleeper returned less data than is already saved for one season. The saved version was kept.'); continue; }
+    checkWeeks(raw, prev, archive[String(league.season)]);
     s.audit = auditSeason(raw, s, state);
     for (const pid of s._keep) { const p = players[pid]; if (p) names[pid] = { n: p.full_name || [p.first_name, p.last_name].filter(Boolean).join(' ') || pid, p: p.fantasy_positions?.[0] ?? p.position ?? '', t: p.team ?? '' }; }
     for (const d of s.drafts) for (const p of d.picks) names[p.pid] ??= { n: p.nm || p.pid, p: p.pos ?? '', t: '' };
