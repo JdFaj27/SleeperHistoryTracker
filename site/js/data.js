@@ -4,6 +4,9 @@ import { esc, f2, table, hooks } from './ui.js';
 import { encryptJson } from './crypto.js';
 import { EMPTY_CORRECTIONS } from './engine.js';
 import { checkup } from './checkup.js';
+
+// Change this with every release, so anyone can tell which version of the website is open.
+export const VERSION = 'December 27, 2026, version 4';
 const save = (name, text, type = 'application/json') => { const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([text], { type })); a.download = name; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 5000); };
 const csv = (rows) => rows.map((r) => r.map((x) => { let s = String(x ?? ''); if (/^[=+\-@]/.test(s) && Number.isNaN(Number(s))) s = `'${s}`; return /[",\n]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s; }).join(',')).join('\n');
 const LV = { ok: 'Passed', warn: 'Check', fail: 'Failed', missing: 'Missing', info: 'Note' };
@@ -37,7 +40,7 @@ export function dataView(L, app, redraw) {
     $('lock').addEventListener('click', () => app.lock());
   });
   const L1 = (t, x) => `<label>${t}${x}</label>`, sel = (n, o) => `<select name="${n}">${o}</select>`, num = (n, a = '') => `<input type="number" name="${n}" required style="width:110px" ${a}>`;
-  return `<h1>Data</h1><p class="lede">Last updated ${new Date(L.updatedAt).toLocaleString('en-US', { dateStyle: 'long', timeStyle: 'short' })}. ${cnt('ok')} checks passed, ${cnt('warn')} to look at, ${cnt('fail')} failed, ${cnt('missing')} missing from Sleeper.</p>
+  return `<h1>Data</h1><p class="lede">Last updated ${new Date(L.updatedAt).toLocaleString('en-US', { dateStyle: 'long', timeStyle: 'short' })}. ${cnt('ok')} checks passed, ${cnt('warn')} to look at, ${cnt('fail')} failed, ${cnt('missing')} missing from Sleeper.</p><p class="note">Website version: ${VERSION}.</p>
   <section><h2>Checked against Sleeper</h2><p class="note">Every import recalculates each season from Sleeper’s original responses and compares it with Sleeper’s official standings and with what this site stores.</p>${table([{ h: 'Season', f: (a) => esc(a.season), v: (a) => a.season }, { h: 'Result', f: (a) => `<span class="lv ${a.level}">${LV[a.level]}</span>`, v: (a) => ['fail', 'warn', 'missing', 'info', 'ok'].indexOf(a.level) }, { h: 'Check', f: (a) => esc(a.check) }, { h: 'Detail', f: (a) => esc(a.detail) }], audits, { sort: { i: 1, d: 1 }, caption: 'Audit results' })}</section>
   <section><h2>Counted again</h2><p class="note">Each time you open the site, it recounts the league from the stored games with separate, simpler sums and compares that with what the pages show.</p>${table([{ h: 'Season', f: (a) => esc(a.season) }, { h: 'Result', f: (a) => `<span class="lv ${a.ok == null ? 'info' : a.ok ? 'ok' : 'fail'}">${a.ok == null ? 'Note' : a.ok ? 'Passed' : 'Failed'}</span>` }, { h: 'Check', f: (a) => esc(a.check) }, { h: 'Detail', f: (a) => esc(a.detail) }], checkup(L), { caption: 'Recount' })}</section>
   <section><h2>Download</h2><p class="note">These files are not encrypted once downloaded. Don’t post them publicly.</p><div class="sugs"><button id="xaudit">Audit report (CSV)</button><button id="xgames">Every game (CSV)</button><button id="xdb">Whole database (JSON)</button><button id="xraw">Original Sleeper responses (JSON)</button></div></section>

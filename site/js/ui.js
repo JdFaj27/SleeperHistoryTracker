@@ -15,11 +15,15 @@ export function kit(L) {
   return { color, name, av, mgr, plain: (id) => `<a href="${url('manager', id)}">${name(id)}</a>`, cups: (n) => (n ? `<span class="cup">${n} title${n > 1 ? 's' : ''}</span>` : '') };
 }
 
-// cols: [{h, f(row) -> html, v(row) -> sort value, n: numeric, tip}]
+// The small “i” beside a number. It opens the explanation on the same page (see explain.js).
+export const WHY = { luck: 'Luck', legacy: 'the Legacy Score', dominant: 'this index' };
+export const whyBtn = (k) => `<button type="button" class="why-btn" data-open="${k}" aria-label="How ${WHY[k]} works"><span class="why-i" aria-hidden="true">i</span></button>`;
+
+// cols: [{h, f(row) -> html, v(row) -> sort value, n: numeric, tip, info: explanation to open}]
 export function table(cols, rows, { sort = null, rowClass, caption } = {}) {
   const id = 't' + Math.random().toString(36).slice(2, 9), cur = { i: sort?.i ?? null, d: sort?.d ?? -1 };
   const body = () => { const r = [...rows]; if (cur.i != null) { const v = cols[cur.i].v; r.sort((a, b) => { const x = v(a), y = v(b); if (x == null) return 1; if (y == null) return -1; return (x < y ? -1 : x > y ? 1 : 0) * cur.d; }); } return r.map((x) => `<tr${rowClass?.(x) ? ` class="${rowClass(x)}"` : ''}>${cols.map((c) => `<td class="${c.n ? 'n' : ''} ${c.s ? 'hide-s' : ''}">${c.f(x)}</td>`).join('')}</tr>`).join(''); };
-  const head = () => cols.map((c, i) => `<th scope="col" class="${c.n ? 'n' : ''} ${c.s ? 'hide-s' : ''}"${cur.i === i ? ` aria-sort="${cur.d < 0 ? 'descending' : 'ascending'}"` : ''}${c.tip ? ` data-tip="${esc(c.tip)}"` : ''}>${c.v ? `<button type="button" data-c="${i}">${c.h}</button>` : c.h}</th>`).join('');
+  const head = () => cols.map((c, i) => `<th scope="col" class="${c.n ? 'n' : ''} ${c.s ? 'hide-s' : ''}"${cur.i === i ? ` aria-sort="${cur.d < 0 ? 'descending' : 'ascending'}"` : ''}${c.tip ? ` data-tip="${esc(c.tip)}"` : ''}>${c.v ? `<button type="button" data-c="${i}">${c.h}</button>` : c.h}${c.info ? whyBtn(c.info) : ''}</th>`).join('');
   hooks.push(() => { const t = document.getElementById(id); t?.addEventListener('click', (e) => { const b = e.target.closest('button[data-c]'); if (!b) return; const i = +b.dataset.c; cur.d = cur.i === i ? -cur.d : cols[i].n ? -1 : 1; cur.i = i; t.tHead.rows[0].innerHTML = head(); t.tBodies[0].innerHTML = body(); t.querySelector(`button[data-c="${i}"]`)?.focus(); }); });
   return `<div class="scroll" tabindex="0" role="region" aria-label="${esc(caption ?? 'Table')}"><table id="${id}"><thead><tr>${head()}</tr></thead><tbody>${body()}</tbody></table></div>`;
 }
@@ -59,6 +63,8 @@ export function tips() {
   const hide = () => { tip.hidden = true; el = null; };
   addEventListener('pointermove', (e) => { const t = e.target.closest?.('[data-tip]'); if (t) { el = t; show(t, e.clientX, e.clientY); } else if (el) hide(); });
   addEventListener('pointerdown', (e) => { const t = e.target.closest?.('[data-tip]'); if (t) { el = t; show(t, e.clientX, e.clientY); } else hide(); });
+  // An “i” opens the nearest explanation: in the same section if there is one, otherwise the first on the page.
+  addEventListener('click', (e) => { const b = e.target.closest?.('button[data-open]'); if (!b) return; const q = `details.why[data-why="${b.dataset.open}"]`, d = b.closest('section')?.querySelector(q) ?? document.querySelector(`#main ${q}`); if (!d) return; hide(); d.open = true; const s = d.querySelector('summary'), y = s.getBoundingClientRect().top; if (y < 64 || y > innerHeight - 160) d.scrollIntoView({ block: 'start' }); s.focus({ preventScroll: true }); });
   addEventListener('scroll', hide, true); addEventListener('hashchange', hide);
   addEventListener('error', (e) => { const i = e.target; if (i?.tagName === 'IMG' && i.dataset.i) i.replaceWith(i.dataset.i); }, true);
 }
