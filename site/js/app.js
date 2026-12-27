@@ -6,6 +6,7 @@ import { addLineups } from './lineups.js';
 import * as V from './views.js';
 import * as C from './views-careers.js';
 import * as P2 from './views-lineups.js';
+import { dominantView } from './explain.js';
 import { dataView } from './data.js';
 import { draftStore, draftView } from './views-draft.js';
 import { powerView } from './views-power.js';
@@ -24,14 +25,14 @@ const app = { db: null, L: null, passcode: null, draft: null, draftDirty: false,
   lock() { app.passcode = app.db = app.L = app.draft = null; location.hash = ''; location.reload(); } };
 
 async function file(name) {
-  const r = await fetch(`data/${name}.enc.json`, { cache: 'no-store' });
+  let r; try { r = await fetch(`data/${name}.enc.json`, { cache: 'no-store' }); } catch { throw new Error('The league file could not be reached. Check your connection and reload the page.'); }
   if (r.status === 404) return null; if (!r.ok) throw new Error('The league file could not be loaded. Check your connection and reload the page.');
-  return r.json();
+  try { return await r.json(); } catch { throw new Error('The league file arrived damaged. Reload the page. If it keeps happening, tell your commissioner.'); }
 }
 const news = newsStore(() => app.passcode), careers = careerStore(app), mocks = draftStore(app, news, [], [], { prospects: PROSPECTS, boards: BOARDS, sources: SOURCES });
-const MENU = [['news', 'News'], ['League', [['power', 'Power rankings'], ['managers', 'Managers'], ['seasons', 'Seasons'], ['rivalries', 'Rivalries'], ['hall', 'Hall of Fame'], ['finals', 'Finals MVPs'], ['cards', 'Trading cards']]], ['Stats', [['records', 'Record book'], ['legacy', 'Legacy Score'], ['luck', 'Luck Index'], ['players', 'Greatest players'], ['careers', 'Player careers'], ['rings', 'Rings'], ['analytics', 'Analytics']]], ['Moves', [['draft', 'Draft Center'], ['drafts', 'Drafts'], ['trades', 'Trades'], ['bench', 'Bench shame']]], ['ask', 'Ask'], ['data', 'Data']];
+const MENU = [['news', 'News'], ['League', [['power', 'Power rankings'], ['managers', 'Managers'], ['seasons', 'Seasons'], ['rivalries', 'Rivalries'], ['hall', 'Hall of Fame'], ['finals', 'Finals MVPs'], ['cards', 'Trading cards']]], ['Stats', [['records', 'Record book'], ['legacy', 'Legacy Score'], ['luck', 'Luck Index'], ['dominant', 'Most dominant season'], ['players', 'Greatest players'], ['careers', 'Player careers'], ['rings', 'Rings'], ['analytics', 'Analytics']]], ['Moves', [['draft', 'Draft Center'], ['drafts', 'Drafts'], ['trades', 'Trades'], ['bench', 'Bench shame']]], ['ask', 'Ask'], ['data', 'Data']];
 const link = ([r, t]) => `<a href="#/${r}" data-r="${r}">${t}</a>`;
-const ROUTES = { '': V.home, managers: V.managers, manager: V.manager, rivalries: V.rivalries, rivalry: V.rivalry, records: V.records, seasons: V.seasons, season: V.season, drafts: V.drafts, hall: V.hall, legacy: C.legacyView, luck: C.luckView, finals: C.finalsView, players: (L, _a, _b, redraw) => C.playersView(L, careers, redraw), player: (L, a, _b, redraw) => C.playerView(L, a, careers, redraw), careers: (L, _a, _b, redraw) => careersView(L, careers, redraw), career: (L, a, _b, redraw) => careerView(L, careers, a, redraw), rings: (L, a, _b, redraw) => ringsView(L, careers, a, redraw), draft: (L, a, b, redraw) => draftView(L, mocks, a, b, redraw), power: (L, a, _b, redraw) => powerView(L, mocks, a, redraw), bench: P2.benchView, trades: P2.tradesView, cards: P2.cardsView, card: P2.cardView, analytics: V.analytics, ask: V.askView, news: (L, a, _b, redraw) => newsView(L, news, a, redraw), archive: (L, _a, _b, redraw) => archiveView(L, news, redraw), desk: (L, _a, _b, redraw) => deskView(L, news, app, redraw), data: (L, _a, _b, redraw) => dataView(L, app, redraw) };
+const ROUTES = { '': V.home, managers: V.managers, manager: V.manager, rivalries: V.rivalries, rivalry: V.rivalry, records: V.records, seasons: V.seasons, season: V.season, drafts: V.drafts, hall: V.hall, legacy: C.legacyView, luck: C.luckView, dominant: dominantView, finals: C.finalsView, players: (L, _a, _b, redraw) => C.playersView(L, careers, redraw), player: (L, a, _b, redraw) => C.playerView(L, a, careers, redraw), careers: (L, _a, _b, redraw) => careersView(L, careers, redraw), career: (L, a, _b, redraw) => careerView(L, careers, a, redraw), rings: (L, a, _b, redraw) => ringsView(L, careers, a, redraw), draft: (L, a, b, redraw) => draftView(L, mocks, a, b, redraw), power: (L, a, _b, redraw) => powerView(L, mocks, a, redraw), bench: P2.benchView, trades: P2.tradesView, cards: P2.cardsView, card: P2.cardView, analytics: V.analytics, ask: V.askView, news: (L, a, _b, redraw) => newsView(L, news, a, redraw), archive: (L, _a, _b, redraw) => archiveView(L, news, redraw), desk: (L, _a, _b, redraw) => deskView(L, news, app, redraw), data: (L, _a, _b, redraw) => dataView(L, app, redraw) };
 const PARENT = { manager: 'managers', rivalry: 'rivalries', season: 'seasons', player: 'players', career: 'careers', card: 'cards', archive: 'news', desk: 'news' };
 
 function render(keep) {
@@ -39,7 +40,7 @@ function render(keep) {
   const [r, a, b] = parts, y = scrollY, view = ROUTES[r], redraw = () => render(true); hooks.length = 0;
   const main = document.getElementById('main'), open = keep ? [...main.querySelectorAll('details')].map((d) => d.open) : null, act = keep && document.activeElement?.name ? `[name="${document.activeElement.name}"]` : null;
   try { main.innerHTML = view ? (C.CAREER_PAGES.has(r) ? C.earlyNote(app.L) : '') + view(app.L, a, b, redraw) : '<h1>Page not found</h1><p><a href="#/">Go to the home page</a></p>'; } catch (e) { console.error(e); main.innerHTML = '<h1>This page hit a problem</h1><p>The rest of the site still works. Tell your commissioner which page you were on.</p>'; }
-  hooks.splice(0).forEach((f) => f());
+  hooks.splice(0).forEach((f) => f()); wide();
   document.querySelectorAll('.nav a').forEach((x) => { if (x.dataset.r === (PARENT[r] ?? r)) x.setAttribute('aria-current', 'page'); else x.removeAttribute('aria-current'); });
   document.querySelectorAll('.grp').forEach((g) => { g.open = false; g.classList.toggle('on', !!g.querySelector('[aria-current]')); });
   document.querySelector('.nav').classList.remove('open'); document.getElementById('menu').setAttribute('aria-expanded', 'false');
@@ -47,6 +48,8 @@ function render(keep) {
   if (keep) { [...main.querySelectorAll('details')].forEach((d, i) => { if (open[i] && r === 'data' && !d.closest('.nav')) d.open = true; }); scrollTo(0, y); if (act) main.querySelector(act)?.focus({ preventScroll: true }); } else { scrollTo(0, 0); main.focus({ preventScroll: true }); }
 }
 
+// Marks tables that are wider than the screen, so a fade shows there is more to the right.
+const more = (e) => e.classList.toggle('more', e.scrollWidth - e.clientWidth - e.scrollLeft > 4), wide = () => document.querySelectorAll('#main .scroll, #main .bracket').forEach(more);
 function shell() {
   root.innerHTML = `<header class="top"><div><a class="brand" href="#/">${esc(app.L.name)}</a><button class="btn menu" id="menu" aria-expanded="false" aria-controls="nav">Menu</button><nav class="nav" id="nav" aria-label="Main">${MENU.map((m) => (Array.isArray(m[1]) ? `<details class="grp"><summary>${m[0]}</summary><div>${m[1].map(link).join('')}</div></details>` : link(m))).join('')}</nav></div></header><main id="main" tabindex="-1"></main><footer>Private to the ${esc(app.L.name)}. Data from Sleeper’s public API. Not affiliated with Sleeper.</footer>`;
   document.getElementById('menu').addEventListener('click', (e) => { const o = document.getElementById('nav').classList.toggle('open'); e.currentTarget.setAttribute('aria-expanded', o); });
@@ -56,7 +59,7 @@ function shell() {
   groups.forEach((g) => g.querySelector('summary').addEventListener('click', (e) => { if (small()) e.preventDefault(); else groups.forEach((o) => { if (o !== g) o.open = false; }); }));
   addEventListener('pointerdown', (e) => { if (!small() && !e.target.closest('.grp')) groups.forEach((g) => { g.open = false; }); });
   addEventListener('keydown', (e) => { if (e.key === 'Escape' && !small()) groups.forEach((g) => { if (g.open) { g.open = false; g.querySelector('summary').focus(); } }); });
-  tips(); addEventListener('hashchange', () => render()); render();
+  tips(); addEventListener('scroll', (e) => { if (e.target.matches?.('.scroll, .bracket')) more(e.target); }, true); addEventListener('resize', wide); addEventListener('hashchange', () => render()); render();
 }
 
 async function unlock(league, passcode) {

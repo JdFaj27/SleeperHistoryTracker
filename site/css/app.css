@@ -78,7 +78,7 @@ details.rec .who{font-weight:600}details.rec[open]{background:var(--panel)}
 svg{display:block;width:100%;height:auto;overflow:visible}svg text{fill:var(--soft);font:500 12px var(--body)}svg .lab{fill:var(--ink);font-weight:600}
 .hb{display:grid;grid-template-columns:minmax(92px,auto) 1fr;gap:9px 14px;align-items:center}.hb .t{height:22px;position:relative}.hb .t i{position:absolute;top:3px;height:16px;border-radius:0 4px 4px 0}.hb .t i.neg{border-radius:4px 0 0 4px}.hb .t em{position:absolute;top:0;line-height:22px;font-style:normal;font-weight:600;font-size:.9rem;white-space:nowrap}.hb .t u{position:absolute;top:-5px;bottom:-5px;width:1px;background:#54707f}
 #tip{position:fixed;z-index:50;background:#000c;background:#050b0f;border:1px solid #54707f;border-radius:4px;padding:8px 11px;font-size:.88rem;pointer-events:none;max-width:290px;white-space:pre-line}
-.slider{display:grid;grid-template-columns:150px 1fr 36px;gap:12px;align-items:center;margin:8px 0}.slider input{accent-color:var(--gold);width:100%}
+.slider{display:grid;grid-template-columns:minmax(120px,175px) 1fr 36px;gap:12px;align-items:center;margin:8px 0}.slider input{accent-color:var(--gold);width:100%}
 .gate{min-height:100vh;display:grid;place-items:center;padding:20px;background:repeating-linear-gradient(90deg,var(--turf) 0 10%,var(--turf2) 10% 20%)}.gate form,.gate .box{background:var(--bg);border:3px solid #dfe8e0;padding:30px;width:min(100%,430px)}.gate input[type=password]{width:100%;margin:6px 0 12px}.gate .btn{width:100%;margin-top:14px}
 .err{color:var(--bad)}.lv{font-weight:600;white-space:nowrap}.lv.ok{color:var(--good)}.lv.fail{color:var(--bad)}.lv.warn,.lv.missing{color:var(--gold)}.lv.info{color:var(--soft)}
 .formrow{display:flex;flex-wrap:wrap;gap:10px;align-items:end;margin:10px 0 18px}.formrow label{display:grid;gap:4px;font-size:.88rem;color:var(--soft)}.formrow select,.formrow input{color:var(--ink)}
@@ -144,3 +144,14 @@ input[type=date]{background:var(--bg);border:1px solid #54707f;border-radius:4px
 @media(max-width:600px){details.trade summary{grid-template-columns:minmax(0,1fr)}details.trade .verdict{grid-column:1;grid-row:auto;text-align:left;font-size:1.05rem}main{padding:22px 14px 60px}td,th{padding-left:7px;padding-right:7px}.hide-s{display:none}.lane{height:46px}.chip .av{width:30px;height:30px}.chip{font-size:.88rem}.yd b{font-size:1rem}.stats dd{font-size:1.65rem}.stats{grid-template-columns:repeat(auto-fit,minmax(100px,1fr))}.versus{gap:10px}.versus .mgr{font-size:1.15rem}.slider{grid-template-columns:120px 1fr 30px}.reclist .big{font-size:1.5rem}.av.big{width:68px;height:68px;font-size:1.6rem}}
 @media(prefers-reduced-motion:no-preference){.chip{transition:left .5s cubic-bezier(.2,.8,.2,1)}.face{transition:transform .5s cubic-bezier(.3,.7,.2,1)}}
 @media print{.top,.filters{display:none}}
+/* explanations (ex-) and small layout fixes */
+.ex-formula{background:var(--panel);border-left:3px solid var(--gold);padding:14px 18px;margin:14px 0 18px;max-width:76ch;display:grid;gap:8px;line-height:1.45}
+.ex-terms{margin:0;max-width:76ch}.ex-terms div{display:grid;grid-template-columns:minmax(130px,190px) 1fr;gap:4px 18px;padding:9px 0;border-bottom:1px solid #1f343f}.ex-terms dt{font-weight:600}.ex-terms dd{margin:0;color:var(--soft)}
+.ex-h{margin:30px 0 10px}
+.ex-steps{list-style:none;margin:0 0 14px;padding:0;max-width:76ch}.ex-steps li{display:grid;grid-template-columns:1fr auto;gap:18px;padding:9px 0;border-bottom:1px solid #1f343f;align-items:baseline}.ex-steps b{text-align:right;white-space:nowrap}.ex-steps li:last-child{border-bottom:2px solid var(--gold);font-weight:700}
+.ex-three{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,260px),1fr));gap:26px}.ex-three p{color:var(--soft);margin:6px 0 0}
+.reclist.even li{grid-template-columns:130px 1fr}
+.filters+section{margin-top:26px}.filters+h2{margin-top:6px}.filters+.cols{margin-top:28px}
+.scroll.more,.bracket.more{-webkit-mask-image:linear-gradient(to right,#000 calc(100% - 34px),#0003);mask-image:linear-gradient(to right,#000 calc(100% - 34px),#0003)}
+@media(max-width:520px){.ex-terms div{grid-template-columns:1fr}.ex-steps li{gap:12px}}
+.ex-more summary b{color:var(--link);text-decoration:underline;text-underline-offset:3px;font-weight:500}.ex-more[open] summary b{color:var(--ink)}

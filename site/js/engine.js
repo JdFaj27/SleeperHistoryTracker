@@ -240,7 +240,6 @@ export function build(db, corrections = {}) {
       put(team, 'worstrec', 'Worst regular-season record', 'pct', [...sr].sort((a, b) => a.pct - b.pct || a.pf - b.pf).map((r) => row(r, r.pct)));
       put(team, 'seasonpf', 'Most points in a regular season', 'pts', [...sr].sort(by((r) => r.pf)).map((r) => row(r, r.pf)));
       put(team, 'seasonavg', 'Highest-scoring season per game', 'pts', [...sr].sort(by((r) => r.avg)).map((r) => row(r, r.avg)), 'Per game, so seasons of different length compare fairly.');
-      put(team, 'seasonpa', 'Fewest points allowed in a regular season', 'pts', [...sr].sort(by((r) => r.pa, 1)).map((r) => row(r, r.pa)));
       put(team, 'dominant', 'Most dominant season', 'idx', [...sr].sort(by((r) => r.idx)).map((r) => row(r, r.idx)), 'Scoring index: 100 is the league average each week.');
     }
     if (type !== 'regular') {

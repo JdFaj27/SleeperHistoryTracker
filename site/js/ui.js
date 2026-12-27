@@ -33,12 +33,12 @@ export function bars(items, { base = 0, min, max, unit = '' } = {}) {
 }
 
 // Multi-line chart with one hover column per x position. Unselected lines stay gray.
-export function lines(series, xs, { fmt = (v) => v.toFixed(0), ref, height = 300, ticks, narrow = innerWidth < 640 } = {}) {
+export function lines(series, xs, { fmt = (v) => v.toFixed(0), ref, height = 300, ticks, whole = false, narrow = innerWidth < 640 } = {}) {
   const W = narrow ? (innerWidth < 640 ? 400 : 540) : 860, H = height, l = 44, r = narrow ? 84 : 120, t = 12, b = 28, all = series.flatMap((s) => s.pts.filter((p) => p != null)); if (!all.length) return '<p class="note">No finished weeks yet.</p>';
   let lo = Math.min(...all, ref ?? Infinity), hi = Math.max(...all, ref ?? -Infinity); const pad = (hi - lo || 1) * 0.08; lo -= pad; hi += pad;
   const X = (i) => l + (xs.length < 2 ? (W - l - r) / 2 : (i / (xs.length - 1)) * (W - l - r)), Y = (v) => t + ((hi - v) / (hi - lo)) * (H - t - b);
   const path = (p) => { let d = '', pen = false; p.forEach((v, i) => { if (v == null) { pen = false; return; } d += `${pen ? 'L' : 'M'}${X(i).toFixed(1)} ${Y(v).toFixed(1)}`; pen = true; }); return d; };
-  const grid = [0, 1, 2, 3, 4].map((k) => lo + pad + ((hi - lo - 2 * pad) * k) / 4), on = series.filter((s) => s.on), off = series.filter((s) => !s.on);
+  const lo0 = lo + pad, hi0 = hi - pad, unit = Math.max(1, Math.ceil((hi0 - lo0) / 4)), grid = whole ? Array.from({ length: Math.floor((hi0 - lo0) / unit + 1e-9) + 1 }, (_, k) => lo0 + k * unit) : [0, 1, 2, 3, 4].map((k) => lo + pad + ((hi - lo - 2 * pad) * k) / 4), on = series.filter((s) => s.on), off = series.filter((s) => !s.on);
   const ends = on.map((s) => { let i = s.pts.length - 1; while (i >= 0 && s.pts[i] == null) i--; return { s, i, y: Y(s.pts[i]) }; }).filter((e) => e.i >= 0).sort((a, c) => a.y - c.y); ends.forEach((e, k) => { e.ly = k ? Math.max(e.y, ends[k - 1].ly + 15) : e.y; });
   const every = Math.max(1, Math.ceil(xs.length / 8)), marks = ticks ?? xs.map((x, i) => (i % every === 0 ? { i, t: x } : null)).filter(Boolean).filter(((end) => (m) => { const w = String(m.t).length * 7, x = X(m.i) - (m.i ? w / 2 : 0); if (x < end + 8) return false; end = x + w; return true; })(-99)), cw = xs.length < 2 ? W - l - r : (W - l - r) / (xs.length - 1);
   return `<svg viewBox="0 0 ${W} ${H}" role="img" aria-label="Line chart of ${esc(series.map((s) => s.name).join(', '))}">${grid.map((g) => `<line x1="${l}" x2="${W - r}" y1="${Y(g)}" y2="${Y(g)}" stroke="#243a46"/><text x="${l - 8}" y="${Y(g) + 4}" text-anchor="end">${fmt(g)}</text>`).join('')}${ref != null ? `<line x1="${l}" x2="${W - r}" y1="${Y(ref)}" y2="${Y(ref)}" stroke="#6d8794" stroke-dasharray="4 4"/>` : ''}

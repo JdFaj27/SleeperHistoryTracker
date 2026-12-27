@@ -53,3 +53,17 @@ They differed in 16 of 30 simulated seasons, only ever in 3rd and 4th. The Seaso
 ## 7. Championship chances
 
 The Draft Center estimates the final from this season's scores and Elo ratings. In 300 simulated finals it did no better than a coin flip (favorites were given 55% on average and won 50%), so the season finish shows "1st or 2nd" with no percentage. Test any better method the same way before showing one.
+
+## 8. Teams missing from a Sleeper reply
+
+Found in the December 27, 2026 launch audit. If Sleeper answers successfully but leaves teams out, the import saves the season without them. It already refuses a reply with fewer games than are saved, but not one with fewer teams. The next good import repairs it, and the earlier files stay in the repository history.
+
+**Proposed fix**, one line in `importer/import.mjs`: keep the saved season when `s.games.length < prev.games.length || s.teams.length < prev.teams.length`. Needs approval because it changes the importer.
+
+## 9. Grading rookie drafts
+
+Draft grades compare a pick with others near the same spot in every finished draft. Once a rookie draft is graded, that would mix startup picks with rookie picks: pick 1 of a startup draft is a proven star, so every rookie pick would look poor. The two need separate comparisons before the 2027 rookie draft is graded, which happens when the 2027 season ends.
+
+## 10. Dominance, championship seasons and non-champions
+
+Most dominant season measures scoring only. Rankings for the greatest championship season and the most impressive non-champion need formulas, and those need approval first.

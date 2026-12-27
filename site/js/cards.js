@@ -2,13 +2,14 @@
 // made entirely in the viewer's browser. Saved copies never include the league name or any other manager.
 import { SERIES } from './ui.js';
 import { mean, pct, signed } from './engine.js';
+import { isRookieDraft } from './draft-rules.js';
 
 // Titles are handed out so that each manager gets the one he or she ranks highest in and no
 // title is used twice. Ties go to the earlier title in this list, then the higher Legacy Score.
 const ord = (n) => n + (n % 100 > 10 && n % 100 < 14 ? 'th' : ['th', 'st', 'nd', 'rd'][n % 10] ?? 'th');
 export function traits(L) {
   const cs = L.careers.filter((c) => c.games), luck = new Map(L.luck().map((x) => [x.m, x])), bench = new Map(L.bench().rows.map((x) => [x.m, x])), deals = new Map(); for (const t of L.trades()) for (const x of t.sides) deals.set(x.m, (deals.get(x.m) ?? 0) + 1);
-  const draft = (m) => { const d = L.allDrafts.filter((x) => x.m === m); return d.length ? mean(d.map((x) => x.z)) : null; };
+  const draft = (m) => { const d = L.drafts.filter((q) => q.graded && isRookieDraft(q)).flatMap((q) => q.managers).filter((x) => x.m === m); return d.length ? mean(d.map((x) => x.z)) : null; };
   const upsets = (m) => L.counted.filter((g) => g.w === m && g.prob[m] < 0.5).length, close = (m) => { const c = luck.get(m)?.close; return c && c.w + c.l >= 3 ? c.w / (c.w + c.l) : null; };
   const list = [
     { title: 'The Champion', what: 'championships', f: (c) => c.titles || null, show: (v) => `${v} title${v > 1 ? 's' : ''}` },
@@ -17,7 +18,7 @@ export function traits(L) {
     { title: 'The Giant Killer', what: 'beating favorites', f: (c) => upsets(c.m) || null, show: (v) => `${v} wins as the underdog` },
     { title: 'The Metronome', what: 'steady weekly scoring', dir: 1, f: (c) => c.cv || null, show: (v) => `scores swing by only ${v.toFixed(1)}%` },
     { title: 'The Closer', what: 'close games', f: (c) => close(c.m), show: (v) => `wins ${pct(v)} of close games` },
-    { title: 'The Drafter', what: 'draft grades', f: (c) => draft(c.m), show: (v) => `average draft ${signed(v)} against the field` },
+    { title: 'The Drafter', what: 'rookie draft grades', f: (c) => draft(c.m), show: (v) => `average draft ${signed(v)} against the field` },
     { title: 'The Dealmaker', what: 'trades made', f: (c) => deals.get(c.m) ?? null, show: (v) => `${v} trade${v > 1 ? 's' : ''}` },
     { title: 'The Charmed One', what: 'good luck', f: (c) => luck.get(c.m)?.index ?? null, show: (v) => `Luck Index ${v.toFixed(0)}` },
     { title: 'The Hard-Luck Case', what: 'bad luck', dir: 1, f: (c) => luck.get(c.m)?.index ?? null, show: (v) => `Luck Index ${v.toFixed(0)}` },
