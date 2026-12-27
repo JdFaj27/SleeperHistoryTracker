@@ -11,16 +11,16 @@ console.log('Launch audit');
 
 await test('dominance: a 2-0 series is never passed over for a 2-1 one', () => {
   const { L } = W.semis; assert.ok(L.pairs.some((p) => p.n === 3) && L.pairs.some((p) => p.n === 2 && p.all.a !== p.all.b));
-  for (const q of ['Which manager has dominated another manager?', 'Which manager dominated another manager?']) { const a = H.ask(L, q); assert.match(a.text, / 2-0, winning 100\.0% of 2 games/); assert.match(a.text, /only 2 games/); assert.ok(a.rows.every((r) => r[2] !== '2-1')); }
+  for (const q of ['Which manager has dominated another manager?', 'Which manager dominated another manager?']) { const a = H.ask(L, q); assert.match(a.text, / 2-0, winning 100\.0% of 2 games/); assert.match(a.text, /only 2 games/); const o = a.rows.map((r) => r[2]); assert.ok(o.lastIndexOf('2-0') < o.indexOf('2-1')); }
 });
 await test('dominance: lists every qualifying series, and matches a separate count from the raw games', () => {
   for (const { L, db } of all) { const w = new Map(); for (const s of db.seasons) for (const g of s.games) if (g.type !== 'consolation') { const own = (r) => s.teams.find((t) => t.roster === r).manager, sum = (x) => x.pts.reduce((p, q) => p + q, 0), win = g.win ?? (sum(g.a) > sum(g.b) ? g.a.r : g.b.r), lose = win === g.a.r ? g.b.r : g.a.r, k = `${own(win)}>${own(lose)}`; w.set(k, (w.get(k) ?? 0) + 1); }
-    const want = [...w].filter(([k, v]) => { const [a, b] = k.split('>'); return v - (w.get(`${b}>${a}`) ?? 0) >= 2; }).map(([k, v]) => { const [a, b] = k.split('>'); return `${a}>${b} ${v}-${w.get(`${b}>${a}`) ?? 0}`; }).sort();
+    const want = [...w].filter(([k, v]) => { const [a, b] = k.split('>'); return v - (w.get(`${b}>${a}`) ?? 0) >= 1 && v + (w.get(`${b}>${a}`) ?? 0) >= 2; }).map(([k, v]) => { const [a, b] = k.split('>'); return `${a}>${b} ${v}-${w.get(`${b}>${a}`) ?? 0}`; }).sort();
     assert.deepEqual(H.dominance(L).map((x) => `${x.m}>${x.over} ${x.w}-${x.l}`).sort(), want); }
 });
-await test('dominance: order favors one-sided series, then longer ones, and names decide the direction', () => {
+await test('dominance: order is win rate, then games, then margin, and names decide the direction', () => {
   const pair = (a, b, x, y, m = 10) => ({ a, b, n: x + y, all: { a: x, b: y, t: 0 }, ptsA: m * (x + y), ptsB: 0 }), L = { pairs: [pair('a', 'b', 2, 1), pair('c', 'd', 2, 0), pair('e', 'f', 9, 7), pair('g', 'h', 8, 1), pair('i', 'j', 0, 3, -10), pair('k', 'l', 1, 0), pair('m', 'n', 2, 0, 30)] };
-  assert.deepEqual(H.dominance(L).map((x) => `${x.m}${x.over} ${x.w}-${x.l}`), ['gh 8-1', 'ji 3-0', 'mn 2-0', 'cd 2-0', 'ef 9-7']);
+  assert.deepEqual(H.dominance(L).map((x) => `${x.m}${x.over} ${x.w}-${x.l}`), ['ji 3-0', 'mn 2-0', 'cd 2-0', 'gh 8-1', 'ab 2-1', 'ef 9-7']);
   const Y = W.years.L, m = Y.ids[0], N = Y.manager(m).name; assert.ok(H.ask(Y, `Who has dominated ${N}?`).rows.every((r) => r[1].m === m)); assert.ok(H.ask(Y, `Who has ${N} dominated?`).rows?.every((r) => r[0].m === m) ?? true);
 });
 await test('Ask: ties name everyone, nobody “leads” with zero, and a named season is respected', () => {

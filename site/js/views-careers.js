@@ -2,7 +2,7 @@
 import { esc, f1, f2, p3, rec, url, kit, table, bars, lines, hooks } from './ui.js';
 import { LEGACY_RULES as R, LUCK_RULES, LEVELS } from './careers.js';
 import { pct, signed, fmtHalf } from './engine.js';
-import { legacyExplain, luckExplain } from './explain.js';
+import { legacyExplain, legacyWhy, luckExplain, luckWhy } from './explain.js';
 import { RING_NOTE, ringBoard, ringCount } from './views-player-careers.js';
 
 const none = (t) => `<p class="note">${t}</p>`;
@@ -21,7 +21,7 @@ export function earlyNote(L) {
 
 export function legacySummary(L, id) {
   const x = L.legacyScores.find((y) => y.m === id); if (!x) return '';
-  return `<section><h2>Legacy Score</h2><p><span class="big">${f1(x.score)}</span> ${level(x.level)}. Regular season ${f1(x.regular)}, playoffs ${x.playoff == null ? 'not rated yet' : f1(x.playoff)}. <a href="#/legacy">See how it works</a>, or <a href="${url('card', id)}">see the trading card</a>.</p></section>`;
+  return `<section><h2>Legacy Score</h2><p><span class="big">${f1(x.score)}</span> ${level(x.level)}. Regular season ${f1(x.regular)}, playoffs ${x.playoff == null ? 'not rated yet' : f1(x.playoff)}. <a href="#/legacy">See how it works</a>, or <a href="${url('card', id)}">see the trading card</a>.</p>${legacyWhy(L, { m: id })}</section>`;
 }
 
 export function legacyView(L, _a, _b, redraw = () => {}) {
@@ -29,6 +29,7 @@ export function legacyView(L, _a, _b, redraw = () => {}) {
   if (!xs.length) return `<h1>Legacy Score</h1>${none('Ratings begin after the first finished week.')}`;
   const byReg = [...xs].sort((a, b) => b.regular - a.regular), lead = byReg[0], apart = byReg.filter((x) => x.range[1] < lead.range[0]).length;
   return `<h1>Legacy Score</h1><p class="lede">One rating for a whole career. 50 is a league-average manager, and every score is pulled toward 50 until there is enough history to move it.</p>
+  ${legacyWhy(L, { here: true })}
   <section>${table([{ h: 'Manager', f: (x) => K.mgr(x.m) }, { h: 'Legacy Score', n: 1, f: (x) => `<span class="big">${f1(x.score)}</span>`, v: (x) => x.score }, { h: 'Regular season', n: 1, f: (x) => f1(x.regular), v: (x) => x.regular }, { h: 'Playoffs', n: 1, f: (x) => (x.playoff == null ? '<span class="sub">Not yet</span>' : f1(x.playoff)), v: (x) => x.playoff }, { h: 'Honors', n: 1, tip: `Bonus points for achievements, up to ${R.bonusCap}`, f: (x) => (x.bonus ? `<span data-tip="${esc(x.honors.map((h) => `${h.name}${h.n > 1 ? ` ×${h.n}` : ''}: +${h.pts}`).join('\n'))}">+${fmtHalf(x.bonus)}</span>` : '0'), v: (x) => x.bonus }, { h: 'Evidence', s: 1, f: (x) => `${level(x.level)}<br><span class="sub">${x.games} games</span>`, v: (x) => x.games }], xs, { sort: { i: 1, d: -1 }, caption: 'Legacy Scores' })}
   ${fin ? '' : '<p class="note" style="margin-top:10px">No postseason has finished, so scores come from the regular season plus honors. Playoff ratings begin when a champion is crowned.</p>'}</section>
   <section><h2>How sure is it?</h2><p class="note">The dot is the regular-season rating. The bar covers 80% of the ratings that come from redrawing that manager’s own weeks at random. Where bars overlap, the order could easily be different.</p>
@@ -47,6 +48,7 @@ export function luckView(L, _a, _b, redraw) {
   const odd = xs.filter((x) => x.verdict !== 'Normal range'), gt = (list, word) => (list.length ? table([{ h: 'Manager', f: (x) => K.plain(x.m) }, { h: 'When', f: (x) => `<span class="nw">${x.season}, week ${x.wk}</span>` }, { h: 'Score', n: 1, f: (x) => `${f2(x.p)} to ${f2(x.op)}` }, { h: 'Would have beaten', n: 1, f: (x) => `${fmtHalf(x.beat)} of ${x.of}` }], list.slice(0, 8), { caption: word }) : none('None so far.'));
   return `<h1>Luck Index</h1><p class="lede">Your schedule decides which score you face. This estimates how much that helped or hurt your record. 50 is neutral. Higher means luckier, not better.</p>
   ${ss.length > 1 ? `<div class="filters"><label>Season<select id="ls">${opts([['', 'All seasons'], ...[...ss].reverse().map((s) => [s.season, s.season])], S.season)}</select></label></div>` : ''}
+  ${luckWhy(L, { season: S.season || null, here: true })}
   <section>${bars(xs.map((x) => ({ label: K.plain(x.m), v: x.index, text: idx(x.index), color: x.index < 50 ? '#c25252' : '#338ced', tip: `${L.manager(x.m).name}: ${x.verdict}\nWon ${fmtHalf(x.wins)}, earned ${f1(x.expected)}` })), { base: 50, min: 0, max: 100 })}
   <p style="margin-top:16px">${odd.length ? odd.map((x) => `${K.name(x.m)} has been ${x.verdict.toLowerCase()}.`).join(' ') : 'Nobody’s luck is outside the normal range yet.'} <span class="sub">“Unusual” means a result that fewer than ${LUCK_RULES.unusual}% of random schedules would reach. Even with pure chance, about one manager in ten ends up there.</span></p></section>
   <section><h2>Where the luck came from</h2>${table([{ h: 'Manager', f: (x) => K.mgr(x.m) }, { h: 'Wins', n: 1, f: (x) => fmtHalf(x.wins), v: (x) => x.wins }, { h: 'Expected', n: 1, tip: 'The share of the league you outscored, added up week by week', f: (x) => f1(x.expected), v: (x) => x.expected }, { h: 'Extra wins', n: 1, f: (x) => signed(x.extra), v: (x) => x.extra }, { h: 'All-play', n: 1, s: 1, tip: 'Record if everyone played everyone every week', f: (x) => `${fmtHalf(x.allPlay.w)}-${fmtHalf(x.allPlay.l)} <span class="sub">${p3(x.allPlay.pct)}</span>`, v: (x) => x.allPlay.pct }, { h: 'Close games', n: 1, tip: `Decided by ${LUCK_RULES.close} points or fewer`, f: (x) => rec(x.close), v: (x) => x.close.w - x.close.l }, { h: 'Points faced', n: 1, s: 1, f: (x) => f1(x.against), v: (x) => x.against }, { h: 'Opponents’ form', n: 1, s: 1, tip: 'How far opponents scored above their own average for that season when facing this manager', f: (x) => signed(x.hot), v: (x) => x.hot }, { h: 'Schedule', n: 1, s: 1, tip: 'Average all-play percentage of opponents faced', f: (x) => pct(x.sos), v: (x) => x.sos }], xs, { sort: { i: 3, d: -1 }, caption: 'Luck in detail' })}</section>
