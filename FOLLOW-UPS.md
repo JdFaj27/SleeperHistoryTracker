@@ -53,3 +53,31 @@ They differed in 16 of 30 simulated seasons, only ever in 3rd and 4th. The Seaso
 ## 7. Championship chances
 
 The Draft Center estimates the final from this season's scores and Elo ratings. In 300 simulated finals it did no better than a coin flip (favorites were given 55% on average and won 50%), so the season finish shows "1st or 2nd" with no percentage. Test any better method the same way before showing one.
+
+## 8. Teams missing from a Sleeper reply (done)
+
+Approved and built December 27, 2026. The import now stops, with an error and nothing saved, if Sleeper leaves a team out of the team list or out of a newly finished week. See `checkTeams` and `checkWeeks` in `importer/import.mjs` and `test/import-guard.mjs`.
+
+## 9. Grading rookie drafts
+
+Draft grades compare a pick with others near the same spot in every finished draft. Once a rookie draft is graded, that would mix startup picks with rookie picks: pick 1 of a startup draft is a proven star, so every rookie pick would look poor. The two need separate comparisons before the 2027 rookie draft is graded, which happens when the 2027 season ends.
+
+## 10. Dominance, championship seasons and non-champions
+
+Decided December 27, 2026: keep the scoring-only formula for launch and revisit after January 7. Proposals kept for that review, none of them built:
+
+| Award | Now | Proposed |
+| --- | --- | --- |
+| Most dominant season | Average weekly scoring index | 40% scoring index, 40% all-play win rate, 20% real win rate, regular season only |
+| Greatest championship season | None | Champions only: half that dominance score, half playoff scoring against the league average in those weeks |
+| Most impressive non-champion | None | The highest dominance score among teams that didn't win the title |
+
+Each part would use the existing 0 to 100 scales (index 85 to 115, win rates 25% to 75%). In 300 simulated seasons the most dominant team changed in 70, and it also had the best record in 215 instead of 167.
+
+## 11. A finished season with no playoff bracket
+
+Not approved, not built. If Sleeper marks a season finished but sends no bracket, the season is saved without a champion, and later normal imports skip finished seasons. **Workaround:** run "Update league" with the "Re-download every season" box ticked. **Proposed fix:** refuse a finished season with no decided championship game when the saved copy already has a bracket.
+
+## 12. Product name
+
+Undecided. The site shows the league's own name, read from Sleeper, and no product name is written into it. Keep it that way until a name is chosen.

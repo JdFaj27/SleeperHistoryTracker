@@ -3,6 +3,7 @@ import { esc, f1, f2, rec, url, kit, table, bars, lines, hooks } from './ui.js';
 import { pct, signed } from './engine.js';
 import { TRADE_RULES } from './lineups.js';
 import { traits, cardData, cardFront, cardBack, cardImage } from './cards.js';
+import { legacyWhy, luckWhy } from './explain.js';
 
 const none = (t) => `<p class="note">${t}</p>`;
 const opts = (list, cur) => list.map(([v, t]) => `<option value="${esc(v)}"${String(v) === String(cur ?? '') ? ' selected' : ''}>${esc(t)}</option>`).join('');
@@ -65,7 +66,8 @@ export function cardsView(L) {
   const K = kit(L), t = traits(L), ds = order(L).map((m) => cardData(L, m, t)).filter(Boolean);
   on('.turn', 'click', (e) => { const b = e.currentTarget, on = b.classList.toggle('back'); b.setAttribute('aria-pressed', on); });
   if (!ds.length) return `<h1>Trading cards</h1>${none('Cards are printed after the first finished week.')}`;
-  return `<h1>Trading cards</h1><p class="lede">One for every manager. Select a card to flip it, or open it to save a copy.</p>
+  return `<h1>Trading cards</h1><p class="lede">One for every manager. Select a card to flip it, or open it to save a copy. The number in the corner is the Legacy Score.</p>
+  ${legacyWhy(L, { m: ds[0].id })}${ds.some((d) => /Luck Index/.test(d.trait.why)) ? luckWhy(L, { m: ds.find((d) => /Luck Index/.test(d.trait.why)).id }) : ''}
   <div class="cards">${ds.map((d) => `<div><button class="turn" aria-pressed="false" aria-label="Flip ${K.name(d.id)}’s card"><span class="face">${cardFront(d)}</span><span class="face rear">${cardBack(d)}</span></button><p><a href="${url('card', d.id)}">Open ${K.name(d.id)}’s card</a></p></div>`).join('')}</div>
   <section><h2>How cards are made</h2><dl class="defs"><dt>Titles</dt><dd>Managers are ranked in eleven categories, from championships to bench points. Each manager gets the title he or she ranks highest in, and no title is used twice. Ties go to the category listed first, then the higher Legacy Score.</dd><dt>Gold border</dt><dd>Earned by winning a championship. Stars count titles.</dd><dt>Finals MVPs</dt><dd>Credited only to the manager who started that player in that championship game, for that season. That can be the losing finalist.</dd><dt>League records</dt><dd>A record is shown as shared when managers are tied, and this site names everyone who shares it.</dd><dt>Saved copies</dt><dd>Images leave out other managers’ names, the league’s name and any team name that contains it.</dd><dt>Rookie card</dt><dd>Printed during a manager’s first season in this league’s records.</dd><dt>Updates</dt><dd>Cards are drawn from the latest numbers each time you open the site. A saved image doesn’t change.</dd></dl></section>`;
 }
@@ -80,6 +82,7 @@ export function cardView(L, id) {
     if (ok) { sh.hidden = false; sh.addEventListener('click', async () => { const b = await make(out); if (!b) return; try { await navigator.share({ files: [new File([b], `${file}.png`, { type: 'image/png' })] }); say(''); } catch (e) { if (e.name !== 'AbortError') say('Sharing didn’t work here. Save the image instead.'); } }); }
   });
   return `<h1>${K.name(id)}</h1><p class="lede">${d.trait.title}. ${esc(d.trait.why)}</p><div class="pair"><div>${front}</div><div>${back}</div></div>
+  ${legacyWhy(L, { m: id })}${/Luck Index/.test(d.trait.why) ? luckWhy(L, { m: id }) : ''}
   <div class="formrow" style="margin-top:22px"><button class="btn main" id="c1">Save front</button><button class="btn" id="c2">Save both sides</button><button class="btn" id="c3" hidden>Share</button><a class="btn" href="${url('manager', id)}">Full profile</a></div><p role="status" id="cmsg" class="note"></p>
   <p class="note">A saved image isn’t protected by the passcode. Anyone who gets it can read this manager’s name, team and stats. Saved copies leave out the league’s name and every other manager’s name, including the top rival.</p>
   <p style="margin-top:22px"><a href="${url('card', all[(i + all.length - 1) % all.length])}">Previous card</a> <span class="sub">${i + 1} of ${all.length}</span> <a href="${url('card', all[(i + 1) % all.length])}">Next card</a></p>`;
