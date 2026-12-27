@@ -61,6 +61,9 @@ export function dominantWhy(L, { row = null, kind = 'season', here = false, open
   return open ? html.replace('<details class="why', '<details open class="why') : html;
 }
 
+// News articles are written once and kept, so the explanation goes under the article, not in it.
+export const newsHelp = (L, html, id) => (id ? `${html}${/Luck Index/.test(html) ? luckWhy(L) : ''}${/Legacy Score/.test(html) ? legacyWhy(L) : ''}` : html);
+
 // ---- Luck Index ---------------------------------------------------------------------------------
 export function luckSteps(L, m, season = null) {
   const ls = gameLines(L, m, season), wins = sum(ls.map((l) => l.res)), expected = sum(ls.map((l) => l.chance)), d = winDistribution(ls.map((l) => l.chance));
