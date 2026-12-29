@@ -35,6 +35,16 @@ export function checkWeeks(raw, prev, prevRaw) {
   if (bad.length) throw new SafeError(`Sleeper left teams out of ${bad.length} finished week${bad.length > 1 ? 's' : ''}. ${SAFE}`, { code: 'TEAMS_MISSING' });
 }
 
+// A finished season needs its championship result. One that would be saved without it, losing a champion or
+// bracket games already saved, is refused. When there is nothing saved to lose, it is let through and
+// downloaded again by every import until Sleeper names a champion, so it repairs itself without blocking.
+const champless = (s) => s.complete && s.weeks.some((w) => w >= s.settings.playoffStart) && !Object.values(s.placed).includes(1);
+export function checkFinal(s, prev) {
+  const was = prev?.brackets?.winners ?? [];
+  if (!champless(s) || !was.length || (champless(prev) && s.brackets.winners.length >= was.length)) return;
+  throw new SafeError(`Sleeper marked a season finished but sent no decided championship game. ${SAFE}`, { code: 'FINAL_MISSING' });
+}
+
 export async function runImport({ leagueId, passcode, oldPasscode, base, full = false, log = console.log, gapMs }) {
   if (!/^\d{6,25}$/.test(leagueId ?? '')) throw new SafeError('LEAGUE_ID is missing or is not a Sleeper league number.');
   if ((passcode ?? '').trim().length < MIN_PASSCODE) throw new SafeError(`LEAGUE_PASSCODE is missing or shorter than ${MIN_PASSCODE} characters.`);
@@ -58,12 +68,13 @@ export async function runImport({ leagueId, passcode, oldPasscode, base, full = 
   const names = { ...(old?.players ?? {}) }; let kept = 0, refused = 0;
   for (const { league, brokenLink } of chain) {
     const prev = seasons.get(String(league.season));
-    if (!full && prev?.complete && prev.schema === SCHEMA && prev.leagueId === league.league_id) { kept++; continue; }
+    if (!full && prev?.complete && prev.schema === SCHEMA && prev.leagueId === league.league_id && !champless(prev)) { kept++; continue; }
     const raw = await api.season(league, state); raw.brokenLink = brokenLink; checkTeams(raw, prev);
     const stats = {}; for (const w of Object.keys(raw.matchups)) stats[w] = await api.weekStats(league.season, w);
     const s = transformSeason(raw, { state, players, stats });
     if (prev && s.games.length < prev.games.length) { refused++; log('Sleeper returned less data than is already saved for one season. The saved version was kept.'); continue; }
     checkWeeks(raw, prev, archive[String(league.season)]);
+    checkFinal(s, prev);
     s.audit = auditSeason(raw, s, state);
     for (const pid of s._keep) { const p = players[pid]; if (p) names[pid] = { n: p.full_name || [p.first_name, p.last_name].filter(Boolean).join(' ') || pid, p: p.fantasy_positions?.[0] ?? p.position ?? '', t: p.team ?? '' }; }
     for (const d of s.drafts) for (const p of d.picks) names[p.pid] ??= { n: p.nm || p.pid, p: p.pos ?? '', t: '' };
@@ -87,6 +98,7 @@ export async function runImport({ leagueId, passcode, oldPasscode, base, full = 
   }
   log(`Seasons saved: ${list.length} (${kept} finished season(s) reused). API calls: ${api.calls}.`);
   log(`Audit: ${count('ok')} passed, ${count('warn')} warnings, ${count('fail')} failed, ${count('missing')} missing items. Details are on the site's Data page.`);
+  const open = list.filter(champless).length; if (open) log(`${open} finished season(s) have no champion on record. They will be downloaded again next time.`);
   log(same ? 'Nothing new since the last import.' : 'Encrypted files updated.');
   return { changed: !same, body, refused };
 }

@@ -74,10 +74,14 @@ Decided December 27, 2026: keep the scoring-only formula for launch and revisit 
 
 Each part would use the existing 0 to 100 scales (index 85 to 115, win rates 25% to 75%). In 300 simulated seasons the most dominant team changed in 70, and it also had the best record in 215 instead of 167.
 
-## 11. A finished season with no playoff bracket
+## 11. A finished season with no playoff bracket (done)
 
-Not approved, not built. If Sleeper marks a season finished but sends no bracket, the season is saved without a champion, and later normal imports skip finished seasons. **Workaround:** run "Update league" with the "Re-download every season" box ticked. **Proposed fix:** refuse a finished season with no decided championship game when the saved copy already has a bracket.
+Approved and built December 28, 2026. If Sleeper marks a season finished without a decided championship game, the import stops and saves nothing, so a saved bracket or champion can't be lost. If no bracket was ever saved, the season is saved without a champion and every later import downloads it again until Sleeper names one. See `checkFinal` in `importer/import.mjs` and `test/import-guard.mjs`.
 
 ## 12. Product name
 
 Undecided. The site shows the league's own name, read from Sleeper, and no product name is written into it. Keep it that way until a name is chosen.
+
+## 13. Home page with no season played or drafted
+
+Not approved, not built. Found December 28, 2026 while testing an empty league. The import saves an empty league correctly and the other main pages open, but Home shows "This page hit a problem" because it expects at least one season (`s.complete` in `home`, `site/js/views.js`). It can't affect a league that already has games or a draft. **Proposed fix:** show the "in progress" line only when there is a season.
