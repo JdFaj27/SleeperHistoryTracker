@@ -142,7 +142,12 @@ export function extend(L) {
     if (board === 'steady') return by.filter((x) => x.n >= PLAYER_RULES.steadyStarts && x.above > 0).map((x) => ({ pid: x.pid, v: (100 * sd(x.l.map((y) => y.p))) / x.avg, ms: x.ms, n: x.n, avg: x.avg })).sort((a, b) => a.v - b.v);
     return by.map((x) => ({ pid: x.pid, v: r2(x.above), ms: x.ms, n: x.n, avg: x.avg, total: r2(x.avg * x.n) })).sort((a, b) => b.v - a.v);
   }
+  // Everything one player has won, newest season first: League MVP, All-Fantasy team, Finals MVP.
+  const honorsOf = (pid) => [...L.seasons].reverse().flatMap((s) => [
+    ...s.mvps.filter((x) => x.pid === pid).map((x) => ({ key: 'mvp', title: 'League MVP', season: s.season, p: x.p, ms: x.ms, tied: s.mvps.length > 1 })),
+    ...s.allFantasy.flatMap((t) => t.list.filter((x) => x.pid === pid).map((x) => ({ key: 'team', title: `All-Fantasy ${t.pos}`, season: s.season, p: x.p, ms: x.ms, tied: t.list.length > 1 }))),
+    ...finals.filter((f) => f.season === s.season && f.mvp.pid === pid).map((f) => ({ key: 'finals', title: 'Finals MVP', season: s.season, p: f.mvp.p, ms: [f.mvp.m], tied: f.tied.length > 0 }))]);
   const playerGames = (pid) => log().filter((x) => x.pid === pid);
 
-  return Object.assign(L, { record, legacyScores, legacyCompare: compare, luck, luckGames, luckSeasons, finalsBoard, players, playerGames, BOARDS });
+  return Object.assign(L, { record, legacyScores, legacyCompare: compare, luck, luckGames, luckSeasons, finalsBoard, players, playerGames, honorsOf, BOARDS });
 }

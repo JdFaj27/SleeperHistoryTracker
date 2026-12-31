@@ -261,6 +261,7 @@ The site's Data page lists exactly what was checked and what is missing for your
 | `importer/audit.mjs` | Independent check against Sleeper's official standings |
 | `importer/import.mjs` | Runs an import, merges with saved history, encrypts |
 | `site/js/engine.js` | Every statistic, with no display code |
+| `test/honors.mjs` | Checks League MVP and the All-Fantasy team against a separate count from Sleeper’s original replies |
 | `site/js/careers.js` | Legacy Score, Luck Index, Finals MVPs and player leaderboards. Only reads results from `engine.js` |
 | `site/js/lineups.js` | Bench points and trade impact. Only reads earlier results |
 | `site/js/cards.js` | Trading cards: the title rules and the drawing |

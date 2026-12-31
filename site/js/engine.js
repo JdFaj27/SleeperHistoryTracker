@@ -11,6 +11,7 @@ const median = (v) => { const s = [...v].sort((a, b) => a - b), n = s.length; re
 // The league's first draft filled whole rosters. Later drafts are rookies only, so the two are never compared.
 export const STARTUP_DRAFT = 2026;
 export const MIN_GAMES = 10;
+export const HONOR_POSITIONS = ['QB', 'RB', 'WR', 'TE', 'K'];
 export const EMPTY_CORRECTIONS = { names: {}, merge: {}, ownership: [], scores: [], finishes: [], awards: [] };
 export const DEFAULT_WEIGHTS = { titles: 30, win: 20, allPlay: 20, playoffs: 15, scoring: 15 };
 export const WEIGHT_LABELS = { titles: 'Championships', win: 'Win percentage', allPlay: 'All-play percentage', playoffs: 'Playoff rate', scoring: 'Scoring' };
@@ -133,7 +134,17 @@ export function build(db, corrections = {}) {
     const use = {};
     for (const w of s.weeks) for (const [r, l] of Object.entries(s.lineups[w])) for (const pid of l.s) if (l.x[pid] != null) { const k = `${r}:${pid}`; (use[k] ??= { pid, r: +r, p: 0, n: 0, wk: {} }); use[k].p += l.x[pid]; use[k].n++; use[k].wk[w] = l.x[pid]; }
     s.usage = Object.values(use).map((u) => ({ ...u, p: r2(u.p), m: owner(s, u.r, 99), above: r2(u.p - u.n * repWeek(s, u.pid)) }));
-    s.mvp = [...s.usage].sort(by((u) => u.above))[0] ?? null;
+    // Season honors: total fantasy points over the whole season, started or not, for anyone who was on a
+    // roster. Team defenses are left out. An exact tie is shared. Nothing is named until the season ends.
+    s.mvps = []; s.allFantasy = [];
+    if (s.complete && s.playerData.source !== 'none') {
+      const on = new Map();
+      for (const w of s.weeks) for (const [r, l] of Object.entries(s.lineups[w])) for (const [pid, p] of Object.entries(l.x)) { const m = owner(s, +r, w), h = on.get(pid) ?? on.set(pid, new Map()).get(pid), o = h.get(m) ?? h.set(m, { m, p: 0, n: 0 }).get(m); o.p += p; o.n++; }
+      const all = [...on].map(([pid, h]) => ({ pid, pos: player(pid).p, p: s.playerTotals[pid] ?? 0, ms: [...h.values()].sort((a, b) => b.p - a.p || b.n - a.n).map((o) => o.m) })).filter((x) => x.p > 0 && x.pos !== 'DEF').map((x) => ({ ...x, m: x.ms[0] })).sort((a, b) => b.p - a.p || a.pid.localeCompare(b.pid));
+      const best = (l) => l.filter((x) => x.p === l[0].p);
+      s.mvps = best(all); s.allFantasy = HONOR_POSITIONS.map((pos) => ({ pos, list: best(all.filter((x) => x.pos === pos)) })).filter((x) => x.list.length);
+    }
+    s.mvp = s.mvps[0] ?? null;
     s.pickups = [];
     for (const t of s.tx) if (t.type === 'waiver' || t.type === 'free_agent') for (const [pid, r] of Object.entries(t.add)) {
       const out = s.tx.find((o) => o.at > t.at && o.drop[pid] === r), end = out ? out.wk : 99, u = use[`${r}:${pid}`]; if (!u) continue;
@@ -265,8 +276,8 @@ export function build(db, corrections = {}) {
     const add = (key, title, o) => o && out.push({ season, key, title, ...o });
     const rs = s.rows, gs = counted.filter((g) => g.season === season && !g.tie), d = drafts.find((x) => x.season === season), top = (f, dir = -1) => [...rs].sort(by(f, dir))[0], vs = (g, w, l) => `${sideOf(g, w).p.toFixed(2)} to ${sideOf(g, l).p.toFixed(2)}`;
     if (s.finalsMvp) add('finals', 'Finals MVP', { pid: s.finalsMvp.pid, m: s.finalsMvp.m, why: `${s.finalsMvp.p.toFixed(2)} points in the championship game${s.finalsMvp.won ? '' : ', in a losing effort'}` });
+    for (const x of s.mvps) add('mvp', 'League MVP', { pid: x.pid, m: x.m, why: `${x.p.toFixed(2)} points, the most of any player this season${s.mvps.length > 1 ? ' (tied)' : ''}` });
     if (s.regularComplete) {
-      if (s.mvp && s.mvp.above > 0) add('mvp', 'League MVP', { pid: s.mvp.pid, m: s.mvp.m, why: `${s.mvp.p.toFixed(1)} points in ${s.mvp.n} starts, ${s.mvp.above.toFixed(1)} above replacement` });
       const b = rs.find((r) => r.rank === 1); add('regular', 'Best regular season', { m: b.m, why: `${b.w}-${b.l}${b.t ? `-${b.t}` : ''} with ${b.pf.toFixed(2)} points` });
       const con = top((r) => r.cv, 1); add('steady', 'Most consistent', { m: con.m, why: `Weekly score varied by only ${con.cv.toFixed(1)}% of the league average` });
       const un = top((r) => r.luck, 1); if (un.luck < 0) add('unlucky', 'Most unlucky', { m: un.m, why: `Won ${fmtHalf(un.h2hW)} games but earned ${un.xw.toFixed(1)} on scoring` });

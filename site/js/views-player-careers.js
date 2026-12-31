@@ -1,5 +1,5 @@
 // Pages for player careers and championship rings.
-import { esc, f2, hooks, kit, ord, table, url } from './ui.js';
+import { esc, f2, honorList, hooks, kit, ord, table, url } from './ui.js';
 import { careerBook, CAREER_RULES } from './player-careers.js';
 
 const none = (t) => `<p class="note">${t}</p>`, plural = (n, w) => `${n} ${w}${n === 1 ? '' : 's'}`;
@@ -112,6 +112,7 @@ export function careerView(L, S, pid, redraw) {
   <dl class="stats four">${d(`Rings${c.provisional ? ' (provisional)' : ''}`, c.rings.length, `${c.confirmed} confirmed, ${c.provisional} provisional`)}${d('Fantasy starts', n0(c.starts, w))}${d('Fantasy points', pts(c.pts, c.unknown, w), 'Scored while starting')}${d('Points per start', c.avg == null ? 'None' : f2(c.avg))}${d('Fantasy seasons', n0(c.seasons.length, rw), 'Seasons on a roster in this league, not years in the NFL')}${d('Fantasy teams', n0(c.teams.length, rw))}${d('Finals', c.finals.length, 'On a finalist’s roster, win or lose')}${d('Weeks rostered', n0(c.rostered, rw))}</dl>
   <p class="note" style="margin-top:18px">${c.rostered ? `On the bench: ${pts(c.benchPts, c.benchUnknown, w)} points in ${plural(c.bench, 'week')}. ${left}NFL games played while rostered: at least ${c.played.sure}${c.played.unknown ? `, with ${c.played.unknown} unknown` : ''}.${c.unknown ? ` ${plural(c.unknown, 'start')} had no score on record.` : ''}${c.disputed ? ` ${plural(c.disputed, 'start')} listed by two teams and not counted.` : ''}` : `${left}Not on a roster for any week that counts yet.`}</p>
   <section><h2>Championship rings</h2>${rings}</section>
+  <section><h2>Accomplishments</h2>${honorList(L, c.pid)}</section>
   <section><h2>Season by season</h2>${lines.length ? table([{ h: 'Fantasy season', f: (x) => `<a href="${url('season', x.season)}">${x.season}</a>${x.live ? ' <span class="sub">so far</span>' : ''}` }, { h: 'Team', f: (x) => `${who(K, L, x.m)} <span class="sub">${esc(x.name ?? '')}</span>` }, { h: 'Weeks', n: 1, f: (x) => n0(x.rostered, x.ok) }, { h: 'Starts', n: 1, f: (x) => n0(x.starts, x.ok) }, { h: 'Points', n: 1, f: (x) => pts(x.pts, x.unknown, x.ok) }, { h: 'Per start', n: 1, s: 1, f: (x) => (x.avg == null ? '' : f2(x.avg)) }, { h: 'Bench points', n: 1, s: 1, f: (x) => pts(x.benchPts, x.benchUnknown, x.ok) }], lines, { caption: 'Season by season' }) : none('No week that counts on a roster yet.')}</section>
   <section><h2>Career timeline</h2><ol class="line">${items.map((x) => `<li class="${x.cls}"><p>${x.html}</p><p class="sub">${x.when}</p></li>`).join('')}</ol></section>
   <p class="note" style="margin-top:20px">Sleeper player ID ${esc(c.pid)}. Position is Sleeper’s current listing. ${B.careers.get(c.pid).rows.length ? `<a href="${url('player', c.pid)}">See week-by-week scores</a>. ` : ''}<a href="#/careers">See how everything is counted</a>.</p>`;

@@ -5,6 +5,8 @@ export const f2 = (x) => (x == null ? '' : x.toLocaleString('en-US', { minimumFr
 export const f1 = (x) => (x == null ? '' : x.toLocaleString('en-US', { minimumFractionDigits: 1, maximumFractionDigits: 1 }));
 export const p3 = (x) => (x == null ? '' : x >= 1 ? '1.000' : x.toFixed(3).replace(/^0/, ''));
 export const rec = (r) => `${r.w}-${r.l}${r.t ? `-${r.t}` : ''}`;
+// A player's honors, the same list on every page that shows them.
+export const honorList = (L, pid) => { const K = kit(L), l = L.honorsOf(pid); return l.length ? `<ul class="reclist">${l.map((x) => `<li><span class="big">${x.season}</span><div><b>${esc(x.title)}</b>${x.tied ? ' <span class="sub">(tied)</span>' : ''}<br><span class="sub">${f2(x.p)} points${x.key === 'finals' ? ' in the final' : ''}, with ${x.ms.map(K.plain).join(', ')}</span></div></li>`).join('')}</ul>` : '<p class="note">None yet. League MVP and the All-Fantasy team are named when a season ends.</p>'; };
 export const ord = (n) => (n == null ? '' : n + (n % 100 > 10 && n % 100 < 14 ? 'th' : ['th', 'st', 'nd', 'rd'][n % 10] ?? 'th'));
 export const url = (...p) => '#/' + p.map(encodeURIComponent).join('/');
 
